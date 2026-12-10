@@ -14,7 +14,7 @@ if (!class_exists('MK_AME_Extras', false)) {
 final class MK_AME_Extras {
   const OPT = 'mk_ame_extras';
   const SEEN = 'mk_ame_dash_seen';
-  const TABS = ['overview', 'footer', 'dash', 'notices', 'dup', 'media', 'io', 'fonts', 'icons', 'baricons', 'spacing', 'start', 'about', 'notes'];
+  const TABS = ['overview', 'footer', 'dash', 'notices', 'dup', 'media', 'io', 'fonts', 'baricons', 'spacing', 'start', 'about', 'notes'];
 
   public static function init() {
     add_action('admin_post_mk_ame_save_extras', [__CLASS__, 'save']);
@@ -121,7 +121,7 @@ final class MK_AME_Extras {
     return $widgets;
   }
   public static function dash_widgets() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_dash_widgets');
     wp_send_json_success(['widgets' => self::dashboard_widgets(), 'hidden' => self::settings()['dash']['hide']]);
   }
@@ -132,7 +132,7 @@ final class MK_AME_Extras {
     update_option(self::OPT, $s);
   }
   public static function welcome_css() {
-    echo '<style>#welcome-panel{display:none!important}</style>';
+    MK_Admin_Menu::print_css('mk-ame-welcome', '#welcome-panel{display:none!important}');
   }
 
   public static function body_class($c) { return $c . ' mk-nb'; }
@@ -142,21 +142,21 @@ final class MK_AME_Extras {
   }
   public static function notices_css() {
     if (self::on_own_page()) { return; }
-    echo '<style>.mk-nb #wpbody-content .notice:not(.inline),.mk-nb #wpbody-content div.updated:not(.inline),.mk-nb #wpbody-content div.error:not(.inline),.mk-nb #wpbody-content .update-nag{display:none}'
+    MK_Admin_Menu::print_css('mk-ame-notices', '.mk-nb #wpbody-content .notice:not(.inline),.mk-nb #wpbody-content div.updated:not(.inline),.mk-nb #wpbody-content div.error:not(.inline),.mk-nb #wpbody-content .update-nag{display:none}'
       . '.mk-nb #mk-nb-list .notice,.mk-nb #mk-nb-list div.updated,.mk-nb #mk-nb-list div.error,.mk-nb #mk-nb-list .update-nag{display:block!important}'
       . '#mk-nb{margin:14px 20px 0 2px;border:1px solid #c3c4c7;border-left:4px solid #dba617;background:#fff;border-radius:2px}'
       . '#mk-nb-t{display:block;width:100%;text-align:left;padding:8px 12px;cursor:pointer;background:none;border:0;font-size:13px;color:#1d2327}'
       . '#mk-nb-t:after{content:"\\25BE";float:right}#mk-nb.open #mk-nb-t:after{content:"\\25B4"}'
-      . '#mk-nb-list{display:none;padding:0 12px 6px}#mk-nb.open #mk-nb-list{display:block}</style>';
+      . '#mk-nb-list{display:none;padding:0 12px 6px}#mk-nb.open #mk-nb-list{display:block}');
   }
   public static function notices_js() {
     if (self::on_own_page()) { return; }
     $label = wp_json_encode(self::t('Notices'));
-    echo '<script>jQuery(function($){setTimeout(function(){var sel="#wpbody-content .notice:not(.inline), #wpbody-content div.updated:not(.inline), #wpbody-content div.error:not(.inline), #wpbody-content .update-nag";'
+    wp_print_inline_script_tag('jQuery(function($){setTimeout(function(){var sel="#wpbody-content .notice:not(.inline), #wpbody-content div.updated:not(.inline), #wpbody-content div.error:not(.inline), #wpbody-content .update-nag";'
       . 'var $n=$(sel).filter(function(){return !$(this).closest("#mk-nb").length&&!$(this).hasClass("hide-if-js")&&$.trim($(this).text()).length;});if(!$n.length)return;'
       . 'var $b=$("<div id=\\"mk-nb\\"><button type=\\"button\\" id=\\"mk-nb-t\\"></button><div id=\\"mk-nb-list\\"></div></div>");$b.find("#mk-nb-t").text(' . $label . '+" ("+$n.length+")");'
       . '$b.find("#mk-nb-list").append($n);var $a=$(".wp-header-end").first();if($a.length){$a.after($b);}else{$("#wpbody-content > .wrap").first().prepend($b);}'
-      . '$b.on("click","#mk-nb-t",function(){$b.toggleClass("open");});},60);});</script>';
+      . '$b.on("click","#mk-nb-t",function(){$b.toggleClass("open");});},60);});');
   }
 
   public static function row_action($actions, $post) {
@@ -257,7 +257,7 @@ final class MK_AME_Extras {
   }
 
   private static function export_keys() {
-    return ['mk_ame_settings', 'mk_ame_menu_scopes', 'mk_ame_bar_settings', 'mk_ame_bar_settings_front', 'mk_ame_bar_roles', 'mk_ame_bar_custom', 'mk_ame_no_icons', 'mk_ame_fonts', 'mk_ame_icons', 'mk_ame_spacing', 'mk_ame_colors', 'mk_ame_order', self::OPT];
+    return ['mk_ame_settings', 'mk_ame_menu_scopes', 'mk_ame_bar_settings', 'mk_ame_bar_settings_front', 'mk_ame_bar_roles', 'mk_ame_bar_custom', 'mk_ame_no_icons', 'mk_ame_flyout', 'mk_ame_fonts', 'mk_ame_icons', 'mk_ame_spacing', 'mk_ame_colors', 'mk_ame_order', self::OPT];
   }
   public static function export() {
     if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('You are not allowed to do this.'))); }
@@ -276,8 +276,12 @@ final class MK_AME_Extras {
   public static function import() {
     if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('You are not allowed to do this.'))); }
     check_admin_referer('mk_ame_import');
-    if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name']) || (int) $_FILES['file']['size'] > 1048576) { self::back('io', 'import_error'); }
-    $j = json_decode((string) file_get_contents($_FILES['file']['tmp_name']), true);
+    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only the temp path and size are used; the path is checked with is_uploaded_file().
+    $file = (isset($_FILES['file']) && is_array($_FILES['file'])) ? $_FILES['file'] : [];
+    $tmp = isset($file['tmp_name']) ? (string) $file['tmp_name'] : '';
+    $size = isset($file['size']) ? (int) $file['size'] : 0;
+    if ($tmp === '' || !is_uploaded_file($tmp) || $size > 1048576) { self::back('io', 'import_error'); }
+    $j = json_decode((string) file_get_contents($tmp), true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local uploaded file.
     if (!is_array($j) || ($j['plugin'] ?? '') !== 'admin-manager' || empty($j['options']) || !is_array($j['options'])) { self::back('io', 'import_error'); }
     $n = 0;
     foreach (self::export_keys() as $k) {
@@ -422,7 +426,6 @@ AMXJS;
       case 'media': return self::tab_media();
       case 'io': return self::tab_io();
       case 'fonts': return MK_AME_Look::tab_fonts();
-      case 'icons': return MK_AME_Look::tab_icons('left');
       case 'baricons': return MK_AME_Look::tab_icons('bar');
       case 'spacing': return MK_AME_Look::tab_spacing();
       case 'start':
@@ -437,7 +440,7 @@ AMXJS;
     $has = function ($o) { $v = get_option($o); return !empty($v); };
     $cl = function ($w) { foreach ((array) get_option('mk_ame_bar_custom', []) as $c) { if ((isset($c['where']) ? $c['where'] : 'both') === $w) { return true; } } return false; };
     return [
-      'left' => $has('mk_ame_settings') || $has('mk_ame_menu_scopes'),
+      'left' => $has('mk_ame_settings') || $has('mk_ame_menu_scopes') || $has('mk_ame_flyout'),
       'top' => $has('mk_ame_bar_settings') || $cl('admin'),
       'topfront' => $has('mk_ame_bar_settings_front') || $cl('front'),
       'colors' => $has('mk_ame_colors'),
@@ -446,7 +449,7 @@ AMXJS;
       'loginlogo' => (bool) MK_AME_Design::logos()['login_id'],
       'baricons' => (bool) MK_AME_Look::icons()['bar_on'],
       'fonts' => (bool) MK_AME_Look::fonts()['on'],
-      'icons' => (bool) (MK_AME_Look::icons()['on'] || get_option('mk_ame_no_icons')),
+      'icons' => (bool) get_option('mk_ame_no_icons'),
       'spacing' => (bool) array_filter(MK_AME_Look::spacing()),
       'order' => (bool) MK_AME_Order::settings()['on'],
       'footer' => (bool) $s['footer']['on'],
@@ -488,38 +491,38 @@ AMXJS;
     $win = function ($style, $inner, $cls = '') { return '<div class="sc-win ' . $cls . '" style="' . $style . '">' . $inner . '</div>'; };
     $bar = '<div class="sc-bar"><span class="sc-dot"></span><span class="sc-bl"></span></div>';
     $menu = function ($sub = true) use ($mi, $e) {
-      $h = $mi($e(__('Dashboard')), 'cur');
-      if ($sub) { $h .= '<div class="sc-sub"><div class="c">' . $e(__('Home')) . '</div><div class="hv">' . $e(__('Updates')) . '</div></div>'; }
-      return $h . $mi($e(__('Posts'))) . $mi($e(__('Media'))) . $mi($e(__('Pages')));
+      $h = $mi($e(self::t('Dashboard')), 'cur');
+      if ($sub) { $h .= '<div class="sc-sub"><div class="c">' . $e(self::t('Home')) . '</div><div class="hv">' . $e(self::t('Updates')) . '</div></div>'; }
+      return $h . $mi($e(self::t('Posts'))) . $mi($e(self::t('Media'))) . $mi($e(self::t('Pages')));
     };
     $o = '';
     switch ($key) {
       case 'left':
         $inner = '<div class="sc-side" style="width:100%;padding:6px 0">';
-        $inner .= $mi($e(__('Dashboard')), 'cur', $grip) . $mi('Blog', '', $grip) . $mi($e(__('Media')), 'lift', $grip) . $mi($e(__('Pages')), '', $grip);
-        $inner .= $mi($e(__('Comments')), 'off', $grip) . $mi($e(__('Appearance')), '', $grip) . $mi($e(__('Plugins')), '', $grip) . '</div>';
+        $inner .= $mi($e(self::t('Dashboard')), 'cur', $grip) . $mi('Blog', '', $grip) . $mi($e(self::t('Media')), 'lift', $grip) . $mi($e(self::t('Pages')), '', $grip);
+        $inner .= $mi($e(self::t('Comments')), 'off', $grip) . $mi($e(self::t('Appearance')), '', $grip) . $mi($e(self::t('Plugins')), '', $grip) . '</div>';
         $o = $win('left:140px;top:14px;width:240px;background:#1d2327', $inner);
         break;
       case 'top':
       case 'topfront':
       case 'baricons':
         $user = wp_get_current_user();
-        $howdy = sprintf(__('Howdy, %s'), ($user && $user->display_name) ? $user->display_name : 'Admin');
-        $dd = '<div class="sc-dd"><div>' . $e(__('Post')) . '</div><div>' . $e(__('Media')) . '</div><div>' . $e(__('Page')) . '</div><div class="cu">' . $e(__('Custom Link')) . '</div></div>';
-        $inner = '<div class="sc-bar" style="border-radius:6px;gap:16px"><span class="sc-dot"></span><b class="sc-bn">' . $e($cut(get_bloginfo('name'), 16)) . '</b><span class="sc-bub"></span><div class="sc-new">+ ' . $e(__('New')) . $dd . '</div><span style="margin-left:auto">' . $e($howdy) . '</span><span class="sc-dot"></span></div>';
+        $howdy = sprintf(self::t('Howdy, %s'), ($user && $user->display_name) ? $user->display_name : 'Admin');
+        $dd = '<div class="sc-dd"><div>' . $e(self::t('Post')) . '</div><div>' . $e(self::t('Media')) . '</div><div>' . $e(self::t('Page')) . '</div><div class="cu">' . $e(self::t('Custom Link')) . '</div></div>';
+        $inner = '<div class="sc-bar" style="border-radius:6px;gap:16px"><span class="sc-dot"></span><b class="sc-bn">' . $e($cut(get_bloginfo('name'), 16)) . '</b><span class="sc-bub"></span><div class="sc-new">+ ' . $e(self::t('New')) . $dd . '</div><span style="margin-left:auto">' . $e($howdy) . '</span><span class="sc-dot"></span></div>';
         $o = $win('left:20px;right:20px;top:44px;background:none;box-shadow:none;overflow:visible', $inner);
         break;
       case 'colors':
-        $inner = $bar . '<div class="sc-row"><div class="sc-side">' . $menu() . '</div><div class="sc-main"><div class="sc-h1">' . $e(__('Dashboard')) . '</div><div class="sc-card"><div class="sc-card-t">' . $e(__('Welcome to WordPress!')) . '</div><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do. <span class="sc-link">' . $e(__('Learn more')) . '</span></div></div><div class="sc-btn">' . $e(__('Save Changes')) . '</div></div></div>';
+        $inner = $bar . '<div class="sc-row"><div class="sc-side">' . $menu() . '</div><div class="sc-main"><div class="sc-h1">' . $e(self::t('Dashboard')) . '</div><div class="sc-card"><div class="sc-card-t">' . $e(self::t('Welcome to WordPress!')) . '</div><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do. <span class="sc-link">' . $e(self::t('Learn more')) . '</span></div></div><div class="sc-btn">' . $e(self::t('Save Changes')) . '</div></div></div>';
         $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', $inner);
         break;
       case 'fonts':
         // A normal admin screen, all in a clearly different font, so it reads as the admin and not the website.
-        $inner = '<div class="sc-bar" style="gap:12px;color:#f0f0f1;font-size:13px"><span class="sc-dot"></span><span>' . $e($cut(get_bloginfo('name'), 16)) . '</span><span>+ ' . $e(__('New')) . '</span></div><div class="sc-row"><div class="sc-side">' . $menu(false) . '</div><div class="sc-main"><div class="sc-h1">' . $e(__('Dashboard')) . '</div><div class="sc-card"><div class="sc-card-t">' . $e(__('Welcome to WordPress!')) . '</div><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do.</div></div><div class="sc-btn">' . $e(__('Save Changes')) . '</div></div></div>';
+        $inner = '<div class="sc-bar" style="gap:12px;color:#f0f0f1;font-size:13px"><span class="sc-dot"></span><span>' . $e($cut(get_bloginfo('name'), 16)) . '</span><span>+ ' . $e(self::t('New')) . '</span></div><div class="sc-row"><div class="sc-side">' . $menu(false) . '</div><div class="sc-main"><div class="sc-h1">' . $e(self::t('Dashboard')) . '</div><div class="sc-card"><div class="sc-card-t">' . $e(self::t('Welcome to WordPress!')) . '</div><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do.</div></div><div class="sc-btn">' . $e(self::t('Save Changes')) . '</div></div></div>';
         $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0;font-family:Georgia,serif', $inner);
         break;
       case 'icons':
-        $lu = ['layout-dashboard' => __('Dashboard'), 'pin' => __('Posts'), 'image' => __('Media'), 'file' => __('Pages'), 'paintbrush' => __('Appearance'), 'plug' => __('Plugins'), 'settings' => __('Settings')];
+        $lu = ['layout-dashboard' => self::t('Dashboard'), 'pin' => self::t('Posts'), 'image' => self::t('Media'), 'file' => self::t('Pages'), 'paintbrush' => self::t('Appearance'), 'plug' => self::t('Plugins'), 'settings' => self::t('Settings')];
         $set = MK_AME_Look::ensure()['svg'];
         $inner = '<div class="sc-side" style="width:100%;padding:6px 0">';
         $first = true;
@@ -535,7 +538,7 @@ AMXJS;
         // Measuring lines like in a design tool: the gap between items and the padding in front of them.
         $mc = 'var(--amx-main)';
         $tag = function ($t, $pos) use ($mc) { return '<span style="position:absolute;' . $pos . ';font-size:10px;line-height:14px;padding:0 4px;border-radius:3px;background:' . $mc . ';color:#fff;font-weight:600">' . $t . '</span>'; };
-        $items = [__('Dashboard'), __('Posts'), __('Media'), __('Pages'), __('Plugins')];
+        $items = [self::t('Dashboard'), self::t('Posts'), self::t('Media'), self::t('Pages'), self::t('Plugins')];
         foreach ($items as $si => $sl) {
           $m = '';
           if ($si > 0 && $si < count($items) - 1) {
@@ -552,31 +555,31 @@ AMXJS;
       case 'menulogo':
       case 'loginlogo':
         $side = '<div class="sc-side" style="padding-top:16px"><div class="sc-lg">LOGO</div>' . $menu(false) . '</div>';
-        $login = '<div class="sc-login"><div class="sc-lg2">LOGO</div><div class="sc-form"><div class="sc-lbl">' . $e(__('Username or Email Address')) . '</div><div class="sc-in"></div><div class="sc-lbl">' . $e(__('Password')) . '</div><div class="sc-in foc"></div><div class="sc-fr"><span class="sc-chk"></span><span class="sc-p">' . $e(__('Remember Me')) . '</span><span class="sc-btn" style="margin-left:auto">' . $e(__('Log In')) . '</span></div></div></div>';
+        $login = '<div class="sc-login"><div class="sc-lg2">LOGO</div><div class="sc-form"><div class="sc-lbl">' . $e(self::t('Username or Email Address')) . '</div><div class="sc-in"></div><div class="sc-lbl">' . $e(self::t('Password')) . '</div><div class="sc-in foc"></div><div class="sc-fr"><span class="sc-chk"></span><span class="sc-p">' . $e(self::t('Remember Me')) . '</span><span class="sc-btn" style="margin-left:auto">' . $e(self::t('Log In')) . '</span></div></div></div>';
         $o = $win('left:20px;top:16px;width:168px;bottom:0;background:#1d2327;border-radius:8px 0 0 0', $side) . $win('left:204px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', $login);
         break;
       case 'order':
       case 'order_before':
         $ob = $key === 'order_before';
         $tt = $titles();
-        $rows = '<div class="sc-th"><span style="width:30px"></span><span style="flex:1">' . $e(__('Title')) . '</span><span style="width:110px">' . $e(__('Date')) . '</span></div>';
+        $rows = '<div class="sc-th"><span style="width:30px"></span><span style="flex:1">' . $e(self::t('Title')) . '</span><span style="width:110px">' . $e(self::t('Date')) . '</span></div>';
         foreach ($tt as $i => $t) {
-          $rows .= '<div class="sc-tr' . (($i === 1 && !$ob) ? ' lift2' : '') . '">' . ($ob ? '<span style="width:8px;margin-right:14px;flex:none"></span>' : '<span class="sc-grip dk" style="margin-right:14px"></span>') . '<span style="flex:1"><b class="sc-link0">' . $e($t) . '</b></span><span class="sc-p" style="width:110px">' . $e(__('Published')) . '<br>' . $e(wp_date('j M Y')) . '</span>' . (($i === 1 && !$ob) ? '<span class="sc-ud">&#8597;</span>' : '') . '</div>';
+          $rows .= '<div class="sc-tr' . (($i === 1 && !$ob) ? ' lift2' : '') . '">' . ($ob ? '<span style="width:8px;margin-right:14px;flex:none"></span>' : '<span class="sc-grip dk" style="margin-right:14px"></span>') . '<span style="flex:1"><b class="sc-link0">' . $e($t) . '</b></span><span class="sc-p" style="width:110px">' . $e(self::t('Published')) . '<br>' . $e(wp_date('j M Y')) . '</span>' . (($i === 1 && !$ob) ? '<span class="sc-ud">&#8597;</span>' : '') . '</div>';
         }
-        $inner = '<div class="sc-main"><div class="sc-h1">' . $e(__('Pages')) . '</div><div class="sc-tbl">' . $rows . '</div></div>';
+        $inner = '<div class="sc-main"><div class="sc-h1">' . $e(self::t('Pages')) . '</div><div class="sc-tbl">' . $rows . '</div></div>';
         $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', $inner);
         break;
       case 'footer':
         $f = self::settings()['footer'];
         $txt = trim(wp_strip_all_tags($f['text'])) !== '' ? wp_kses_post($f['text']) : $e(self::t('Website made by')) . ' <span class="sc-link">ABC Agency</span>';
-        $ver = sprintf(__('Version %s'), get_bloginfo('version'));
-        $inner = '<div class="sc-row" style="height:100%"><div class="sc-side" style="height:100%">' . $menu(false) . '</div><div class="sc-main" style="position:relative;flex:1"><div class="sc-h1">' . $e(__('Dashboard')) . '</div><div class="sc-card"><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.</div></div><div class="sc-foot"><span>' . $txt . '</span><span class="sc-p" style="margin-left:auto;padding-right:20px">' . ($f['ver'] ? $e($ver) : '') . '</span></div></div></div>';
+        $ver = sprintf(self::t('Version %s'), get_bloginfo('version'));
+        $inner = '<div class="sc-row" style="height:100%"><div class="sc-side" style="height:100%">' . $menu(false) . '</div><div class="sc-main" style="position:relative;flex:1"><div class="sc-h1">' . $e(self::t('Dashboard')) . '</div><div class="sc-card"><div class="sc-p">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.</div></div><div class="sc-foot"><span>' . $txt . '</span><span class="sc-p" style="margin-left:auto;padding-right:20px">' . ($f['ver'] ? $e($ver) : '') . '</span></div></div></div>';
         $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', $inner);
         break;
       case 'dash':
         $pb = function ($title, $body, $cls = '') use ($e) { return '<div class="sc-pb ' . $cls . '"><div class="sc-pb-h">' . $e($title) . ($cls ? ' <span class="sc-tag" style="float:right">' . $e(self::t('Hide')) . '</span>' : '') . '</div><div class="sc-pb-b">' . $body . '</div></div>'; };
-        $grid = '<div class="sc-g2">' . $pb(self::t('At a Glance'), '<div class="sc-p">5 ' . $e(__('Pages')) . '<br>12 ' . $e(__('Posts')) . '</div>') . $pb(self::t('Activity'), '<div class="sc-p">' . $e(__('Recently Published')) . '<br>Lorem ipsum dolor</div>') . $pb(self::t('Quick Draft'), '<div class="sc-in" style="height:28px"></div>') . $pb(self::t('Site Health Status'), '<div class="sc-p">Lorem ipsum dolor sit</div>', 'off') . '</div>';
-        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(__('Dashboard')) . '</div>' . $grid . '</div>');
+        $grid = '<div class="sc-g2">' . $pb(self::t('At a Glance'), '<div class="sc-p">5 ' . $e(self::t('Pages')) . '<br>12 ' . $e(self::t('Posts')) . '</div>') . $pb(self::t('Activity'), '<div class="sc-p">' . $e(self::t('Recently Published')) . '<br>Lorem ipsum dolor</div>') . $pb(self::t('Quick Draft'), '<div class="sc-in" style="height:28px"></div>') . $pb(self::t('Site Health Status'), '<div class="sc-p">Lorem ipsum dolor sit</div>', 'off') . '</div>';
+        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(self::t('Dashboard')) . '</div>' . $grid . '</div>');
         break;
       case 'notices':
       case 'notices_before':
@@ -587,7 +590,7 @@ AMXJS;
         } else {
           $nh = '<div class="sc-notice" style="border-left-color:#dba617;font-weight:600">' . $e(self::t('Notices')) . ' (3)<span class="sc-chev">&#8964;</span></div>';
         }
-        $inner = '<div class="sc-main"><div class="sc-h1">' . $e(__('Plugins')) . '</div>' . $nh . '<div class="sc-tbl" style="margin-top:' . ($key === 'notices' ? '14' : '6') . 'px"><div class="sc-tr"><span style="flex:1"><b class="sc-link0">Lorem Plugin</b><br><span class="sc-p">Lorem ipsum dolor sit amet.</span></span></div><div class="sc-tr"><span style="flex:1"><b class="sc-link0">Dolor Forms</b><br><span class="sc-p">Consectetur adipiscing elit.</span></span></div></div></div>';
+        $inner = '<div class="sc-main"><div class="sc-h1">' . $e(self::t('Plugins')) . '</div>' . $nh . '<div class="sc-tbl" style="margin-top:' . ($key === 'notices' ? '14' : '6') . 'px"><div class="sc-tr"><span style="flex:1"><b class="sc-link0">Lorem Plugin</b><br><span class="sc-p">Lorem ipsum dolor sit amet.</span></span></div><div class="sc-tr"><span style="flex:1"><b class="sc-link0">Dolor Forms</b><br><span class="sc-p">Consectetur adipiscing elit.</span></span></div></div></div>';
         $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', $inner);
         break;
       case 'dup':
@@ -595,11 +598,11 @@ AMXJS;
         $tt = $titles();
         $dx = $key === 'dup';
         $cx = false;
-        $rows = '<div class="sc-th"><span style="width:50px"></span><span style="flex:1">' . $e(__('Title')) . '</span>' . '' . '</div>';
+        $rows = '<div class="sc-th"><span style="width:50px"></span><span style="flex:1">' . $e(self::t('Title')) . '</span>' . '' . '</div>';
         foreach ([0, 1] as $i) {
-          $rows .= '<div class="sc-tr" style="height:66px;align-items:flex-start;padding-top:10px"><span class="sc-img" style="margin-right:12px"></span><span style="flex:1"><b class="sc-link0">' . $e($tt[$i]) . '</b><br><span class="sc-ra">' . $e(__('Edit')) . ' | ' . $e(__('Trash')) . ' | ' . $e(__('View')) . ($dx ? ' | <span class="sc-dupl' . ($i === 0 ? ' hl' : '') . '">' . $e(self::t('Duplicate')) . '</span>' : '') . '</span></span>' . ($cx ? '<span class="sc-p" style="width:40px">' . (12 + 9 * $i) . '</span><span class="sc-p" style="width:96px">' . $e(wp_date('j M Y')) . '</span>' : '') . '</div>';
+          $rows .= '<div class="sc-tr" style="height:66px;align-items:flex-start;padding-top:10px"><span class="sc-img" style="margin-right:12px"></span><span style="flex:1"><b class="sc-link0">' . $e($tt[$i]) . '</b><br><span class="sc-ra">' . $e(self::t('Edit')) . ' | ' . $e(self::t('Trash')) . ' | ' . $e(self::t('View')) . ($dx ? ' | <span class="sc-dupl' . ($i === 0 ? ' hl' : '') . '">' . $e(self::t('Duplicate')) . '</span>' : '') . '</span></span>' . ($cx ? '<span class="sc-p" style="width:40px">' . (12 + 9 * $i) . '</span><span class="sc-p" style="width:96px">' . $e(wp_date('j M Y')) . '</span>' : '') . '</div>';
         }
-        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(__('Pages')) . '</div><div class="sc-tbl">' . $rows . '</div></div>');
+        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(self::t('Pages')) . '</div><div class="sc-tbl">' . $rows . '</div></div>');
         break;
       case 'media':
         $tiles = '';
@@ -608,7 +611,7 @@ AMXJS;
             ? '<div class="sc-tile sv"><span class="sc-cir"></span><span class="sc-tri"></span><span class="sc-tag" style="position:absolute;left:8px;bottom:8px">SVG</span></div>'
             : '<div class="sc-tile g' . ($i % 3) . '"></div>';
         }
-        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(__('Media Library')) . '</div><div class="sc-grid">' . $tiles . '</div></div>');
+        $o = $win('left:20px;top:16px;right:0;bottom:0;border-radius:8px 0 0 0', '<div class="sc-main"><div class="sc-h1">' . $e(self::t('Media Library')) . '</div><div class="sc-grid">' . $tiles . '</div></div>');
         break;
       default:
         return '';
@@ -752,7 +755,7 @@ CSS;
 
   private static function tab_footer() {
     $s = self::settings()['footer'];
-    $wp = sprintf(__('Thank you for creating with <a href="%s">WordPress</a>.'), esc_url(__('https://wordpress.org/')));
+    $wp = sprintf(self::t('Thank you for creating with <a href="%s">WordPress</a>.'), esc_url('https://wordpress.org/'));
     $h = self::head('Admin footer', 'Replace "Thank you for creating with WordPress" with your own text.');
     $h .= self::form_open('footer');
     $h .= '<div class="amx-row"><label>' . esc_html(self::t('Turn on')) . '</label><div>' . self::toggle('on', $s['on']) . '</div></div>';
@@ -831,8 +834,8 @@ CSS;
   private static function tab_io() {
     $exp = wp_nonce_url(admin_url('admin-post.php?action=mk_ame_export'), 'mk_ame_export');
     $h = self::head('Export / import', 'Copy the settings of Admino to another website.');
-    if (isset($_GET['imported'])) { $h .= MK_Admin_Menu::toast(sprintf(self::t('Imported %d groups of settings.'), isset($_GET['n']) ? (int) $_GET['n'] : 0)); }
-    if (isset($_GET['import_error'])) { $h .= '<div class="notice notice-error inline"><p>' . esc_html(self::t('That file could not be imported.')) . '</p></div>'; }
+    if (isset($_GET['imported'])) { $h .= MK_Admin_Menu::toast(sprintf(self::t('Imported %d groups of settings.'), isset($_GET['n']) ? (int) $_GET['n'] : 0)); } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
+    if (isset($_GET['import_error'])) { $h .= '<div class="notice notice-error inline"><p>' . esc_html(self::t('That file could not be imported.')) . '</p></div>'; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     $h .= '<p style="max-width:640px;margin:0">' . esc_html(self::t('Export saves everything you set up in Admino (menus, colors, post ordering, footer, dashboard and more) in one small file. Import that file on another website that has Admino, and it gets the same setup. Only Admino settings are included, not your posts, pages or other plugins.')) . '</p>';
     $h .= '<div class="amx-io"><div class="amx-io-c"><h3>' . esc_html(self::t('Export')) . '</h3><p>' . esc_html(self::t('Download your Admino settings as a file.')) . '</p><div><a class="button button-primary" href="' . esc_url($exp) . '">' . esc_html(self::t('Export settings')) . '</a></div></div>';
     $h .= '<div class="amx-io-c"><h3>' . esc_html(self::t('Import')) . '</h3><p>' . esc_html(self::t('Choose a settings file that you exported from Admino. This replaces the settings on this site.')) . '</p>';

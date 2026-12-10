@@ -250,13 +250,13 @@ final class MK_AME_Design {
     if (!$c['all'] && get_user_option('admin_color') !== self::SCHEME) { return; }
     $url = self::scheme_url($c['main']);
     if ($url === '') { return; }
-    wp_enqueue_style('mk-ame-bar', substr($url, 0, -4) . '-bar.css', ['admin-bar'], null);
+    wp_enqueue_style('mk-ame-bar', substr($url, 0, -4) . '-bar.css', ['admin-bar'], substr(md5($url), 0, 8));
   }
   private static function cleanup($keep = '') {
     $u = self::upload_dir();
     if (!$u) { return; }
     foreach ((array) glob($u['dir'] . '/colors-*.css') as $f) {
-      if ($keep === '' || strpos(basename($f), $keep) !== 0) { @unlink($f); }
+      if ($keep === '' || strpos(basename($f), $keep) !== 0) { wp_delete_file($f); }
     }
   }
 
@@ -316,10 +316,10 @@ final class MK_AME_Design {
   public static function admin_head() {
     $l = self::logos();
     if (!self::src($l['menu_id'])) { return; }
-    echo '<style>#adminmenu #mk-ame-logo{margin:0;padding:' . self::pad_css($l['menu_pad']) . ';text-align:' . $l['menu_align'] . ';line-height:0;box-sizing:border-box}#adminmenu #mk-ame-logo img{display:inline-block;max-width:100%;height:auto;border-radius:' . (int) $l['menu_r'] . 'px}.folded #adminmenu #mk-ame-logo{display:none}@media screen and (max-width:960px){.auto-fold #adminmenu #mk-ame-logo{display:none}}@media screen and (max-width:782px){.auto-fold #adminmenu #mk-ame-logo{display:block}}</style>';
+    MK_Admin_Menu::print_css('mk-ame-logo', '#adminmenu #mk-ame-logo{margin:0;padding:' . self::pad_css($l['menu_pad']) . ';text-align:' . self::align($l['menu_align']) . ';line-height:0;box-sizing:border-box}#adminmenu #mk-ame-logo img{display:inline-block;max-width:100%;height:auto;border-radius:' . (int) $l['menu_r'] . 'px}.folded #adminmenu #mk-ame-logo{display:none}@media screen and (max-width:960px){.auto-fold #adminmenu #mk-ame-logo{display:none}}@media screen and (max-width:782px){.auto-fold #adminmenu #mk-ame-logo{display:block}}');
     $sp = class_exists('MK_AME_Look') ? MK_AME_Look::spacing() : ['pl' => 0, 'pr' => 0];
     if (!empty($l['menu_follow']) && ($sp['pl'] || $sp['pr'])) {
-      echo '<style>@media screen and (min-width:961px){body:not(.folded) #adminmenu #mk-ame-logo{padding-left:' . ($l['menu_pad']['l'] + $sp['pl']) . 'px;padding-right:' . ($l['menu_pad']['r'] + $sp['pr']) . 'px}}</style>';
+      MK_Admin_Menu::print_css('mk-ame-logo-follow', '@media screen and (min-width:961px){body:not(.folded) #adminmenu #mk-ame-logo{padding-left:' . (int) ($l['menu_pad']['l'] + $sp['pl']) . 'px;padding-right:' . (int) ($l['menu_pad']['r'] + $sp['pr']) . 'px}}');
     }
   }
   // Printed inside the left menu list, then moved to the top of it straight away.
@@ -328,7 +328,7 @@ final class MK_AME_Design {
     $src = self::src($l['menu_id']);
     if (!$src) { return; }
     echo '<li id="mk-ame-logo" aria-hidden="true"><img src="' . esc_url($src) . '" alt="" style="width:' . (int) $l['menu_w'] . 'px"></li>';
-    echo '<script>(function(){var l=document.getElementById("mk-ame-logo"),u=l&&l.parentNode;if(u){u.insertBefore(l,u.firstChild);}})();</script>';
+    wp_print_inline_script_tag('(function(){var l=document.getElementById("mk-ame-logo"),u=l&&l.parentNode;if(u){u.insertBefore(l,u.firstChild);}})();');
   }
 
   public static function login_css() {
@@ -354,7 +354,7 @@ final class MK_AME_Design {
       $css .= 'body.login input[type=text]:focus,body.login input[type=password]:focus,body.login input[type=email]:focus,body.login input[type=checkbox]:focus{border-color:' . $m . ';box-shadow:0 0 0 1px ' . $m . ';outline:2px solid transparent}body.login .button.wp-hide-pw .dashicons{color:' . $m . '}body.login .message,body.login .notice-info,body.login .success{border-left-color:' . $m . '}';
       $css .= 'body.login input[type=checkbox]:checked{background:' . $m . ';border-color:' . $m . '}body.login input[type=checkbox]:checked::before{filter:brightness(0) invert(1)}';
     }
-    if ($css !== '') { echo '<style id="mk-ame-login">' . $css . '</style>'; }
+    if ($css !== '') { MK_Admin_Menu::print_css('mk-ame-login', $css); }
   }
   public static function login_url($url) {
     $l = self::logos();
@@ -374,6 +374,8 @@ final class MK_AME_Design {
     wp_safe_redirect(add_query_arg(['page' => MK_Admin_Menu::SLUG, 'tab' => $tab, $flag => 1], admin_url('admin.php')));
     exit;
   }
+  // Every handler below starts with self::guard(), which checks the capability and the nonce.
+  // phpcs:disable WordPress.Security.NonceVerification.Missing
   public static function save_colors() {
     self::guard('mk_ame_save_colors');
     $main = isset($_POST['main']) ? sanitize_hex_color(wp_unslash($_POST['main'])) : '';
@@ -392,18 +394,18 @@ final class MK_AME_Design {
   }
   public static function save_logos() {
     self::guard('mk_ame_save_logos');
-    $n = function ($k, $def, $min, $max) { $v = isset($_POST[$k]) ? (int) $_POST[$k] : $def; return max($min, min($max, $v)); };
+    $n = function ($k, $def, $min, $max) { $v = isset($_POST[$k]) ? (int) sanitize_text_field(wp_unslash($_POST[$k])) : $def; return max($min, min($max, $v)); };
     $d = self::logo_defaults();
-    $post = function ($k) { return isset($_POST[$k]) ? wp_unslash($_POST[$k]) : null; };
+    $post = function ($k) { return isset($_POST[$k]) ? wp_unslash($_POST[$k]) : null; }; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Callers sanitize: sanitize_key() for alignment, self::pad() casts to int.
     $part = isset($_POST['part']) ? sanitize_key($_POST['part']) : '';
     $new = [
-      'menu_id' => self::img_id(isset($_POST['menu_id']) ? $_POST['menu_id'] : 0),
+      'menu_id' => self::img_id(isset($_POST['menu_id']) ? absint(wp_unslash($_POST['menu_id'])) : 0),
       'menu_w' => $n('menu_w', 120, self::MENU_MIN, self::MENU_MAX),
       'menu_align' => self::align(sanitize_key((string) $post('menu_align'))),
       'menu_r' => $n('menu_r', 0, 0, 200),
       'menu_pad' => self::pad(is_array($post('menu_pad')) ? $post('menu_pad') : [], $d['menu_pad']),
       'menu_follow' => !empty($_POST['menu_follow']) ? 1 : 0,
-      'login_id' => self::img_id(isset($_POST['login_id']) ? $_POST['login_id'] : 0),
+      'login_id' => self::img_id(isset($_POST['login_id']) ? absint(wp_unslash($_POST['login_id'])) : 0),
       'login_w' => $n('login_w', 200, self::LOGIN_MIN, self::LOGIN_MAX),
       'login_align' => self::align(sanitize_key((string) $post('login_align'))),
       'login_r' => $n('login_r', 0, 0, 200),
@@ -418,7 +420,7 @@ final class MK_AME_Design {
   }
   public static function reset_logos() {
     self::guard('mk_ame_reset_logos');
-    $part = isset($_POST['part']) ? sanitize_key($_POST['part']) : '';
+    $part = isset($_POST['part']) ? sanitize_key(wp_unslash($_POST['part'])) : '';
     if ($part === 'menu' || $part === 'login') {
       $raw = get_option(self::LOGOS, []);
       $raw = is_array($raw) ? $raw : [];
@@ -431,9 +433,10 @@ final class MK_AME_Design {
   }
 
   // ---------- Settings page ----------
+  // phpcs:enable WordPress.Security.NonceVerification.Missing
   public static function assets($hook) {
     if ($hook !== 'toplevel_page_' . MK_Admin_Menu::SLUG) { return; }
-    $tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : '';
+    $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     wp_enqueue_style('wp-color-picker'); wp_enqueue_script('wp-color-picker');
     if (in_array($tab, ['logos', 'menulogo', 'loginlogo'], true)) { wp_enqueue_media(); }
   }
@@ -461,17 +464,17 @@ final class MK_AME_Design {
   }
   // Placeholder admin screen: top bar, left menu (optionally with logo) and some content.
   private static function mock_admin($logo_html, $style = '') {
-    $items = [['dashboard', __('Dashboard'), 1], ['admin-post', __('Posts'), 0], ['admin-media', __('Media'), 0], ['admin-page', __('Pages'), 0], ['admin-comments', __('Comments'), 0], ['admin-appearance', __('Appearance'), 0], ['admin-plugins', __('Plugins'), 0], ['admin-users', __('Users'), 0], ['admin-settings', __('Settings'), 0]];
+    $items = [['dashboard', self::t('Dashboard'), 1], ['admin-post', self::t('Posts'), 0], ['admin-media', self::t('Media'), 0], ['admin-page', self::t('Pages'), 0], ['admin-comments', self::t('Comments'), 0], ['admin-appearance', self::t('Appearance'), 0], ['admin-plugins', self::t('Plugins'), 0], ['admin-users', self::t('Users'), 0], ['admin-settings', self::t('Settings'), 0]];
     $h = '<div class="amd-admin"' . ($style ? ' style="' . esc_attr($style) . '"' : '') . '><div class="amd-bar"><span class="dashicons dashicons-wordpress"></span><span class="amd-bar-line"></span></div><div class="amd-side">' . $logo_html;
     foreach ($items as $i) {
       $h .= '<div class="amd-mi' . ($i[2] ? ' is-cur' : '') . '"><span class="dashicons dashicons-' . $i[0] . '"></span>' . esc_html($i[1]) . '</div>';
-      if ($i[2]) { $h .= '<div class="amd-sub"><div class="is-cur">' . esc_html(__('Home')) . '</div><div class="is-hover">' . esc_html(__('Updates')) . '</div></div>'; }
+      if ($i[2]) { $h .= '<div class="amd-sub"><div class="is-cur">' . esc_html(self::t('Home')) . '</div><div class="is-hover">' . esc_html(self::t('Updates')) . '</div></div>'; }
     }
-    $h .= '</div><div class="amd-main"><div class="amd-line amd-w40 amd-dark"></div><div class="amd-card"><div class="amd-line amd-w80"></div><div class="amd-line amd-w60"></div><div class="amd-line amd-w70"></div><span class="amd-link">' . esc_html(__('Learn more')) . '</span></div><span class="amd-btn">' . esc_html(__('Save Changes')) . '</span></div></div>';
+    $h .= '</div><div class="amd-main"><div class="amd-line amd-w40 amd-dark"></div><div class="amd-card"><div class="amd-line amd-w80"></div><div class="amd-line amd-w60"></div><div class="amd-line amd-w70"></div><span class="amd-link">' . esc_html(self::t('Learn more')) . '</span></div><span class="amd-btn">' . esc_html(self::t('Save Changes')) . '</span></div></div>';
     return $h;
   }
   private static function mock_login($logo_html) {
-    return '<div class="amd-login">' . $logo_html . '<div class="amd-login-box"><div class="amd-lbl">' . esc_html(__('Username or Email Address')) . '</div><div class="amd-input"></div><div class="amd-lbl">' . esc_html(__('Password')) . '</div><div class="amd-input is-focus"></div><div class="amd-login-row"><span class="amd-check"></span><span class="amd-lbl">' . esc_html(__('Remember Me')) . '</span><span class="amd-btn">' . esc_html(__('Log In')) . '</span></div></div><div class="amd-login-nav"><span class="amd-line amd-w40"></span></div></div>';
+    return '<div class="amd-login">' . $logo_html . '<div class="amd-login-box"><div class="amd-lbl">' . esc_html(self::t('Username or Email Address')) . '</div><div class="amd-input"></div><div class="amd-lbl">' . esc_html(self::t('Password')) . '</div><div class="amd-input is-focus"></div><div class="amd-login-row"><span class="amd-check"></span><span class="amd-lbl">' . esc_html(self::t('Remember Me')) . '</span><span class="amd-btn">' . esc_html(self::t('Log In')) . '</span></div></div><div class="amd-login-nav"><span class="amd-line amd-w40"></span></div></div>';
   }
   private static function vars($main) {
     $p = self::palette($main);

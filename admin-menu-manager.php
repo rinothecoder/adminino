@@ -1,10 +1,14 @@
 <?php
 /**
  * Plugin Name: Admino
- * Description: Controls the WordPress admin: order, names and visibility of the left menu and the admin bar, a custom color scheme, your logos in the menu and on the login page, and drag and drop post ordering. Settings under Settings > Admino.
- * Version: 1.3.8
+ * Description: Controls the WordPress admin: order, names and visibility of the left menu and the admin bar, a custom color scheme, your logos in the menu and on the login page, and drag and drop post ordering. Settings under Admino in the left menu.
+ * Version: 1.3.9
  * Author: Rino de Boer
  * Requires PHP: 7.4
+ * Requires at least: 6.2
+ * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: admino
  * Update URI: https://github.com/rinothecoder/adminino
  */
 
@@ -50,6 +54,15 @@ final class MK_Admin_Menu {
   }
   public static function tr($s) { return self::t($s); }
   public static function tr_html($s) { return self::t_html($s); }
+  // Prints a block of CSS right where it is called, through the WordPress style API.
+  public static function print_css($handle, $css) {
+    if ($css === '') { return; }
+    static $v = null;
+    if ($v === null) { $d = get_file_data(__FILE__, ['v' => 'Version']); $v = $d['v']; }
+    wp_register_style($handle, false, [], $v);
+    wp_add_inline_style($handle, $css);
+    wp_print_styles($handle);
+  }
 
   public static function init() {
     add_action('init', [__CLASS__, 'bar_split'], 1);
@@ -105,8 +118,8 @@ final class MK_Admin_Menu {
 
   // The person or role being set up, from the request.
   private static function scope_req() {
-    $role = isset($_REQUEST['role']) ? sanitize_key(wp_unslash($_REQUEST['role'])) : 'all';
-    $user = isset($_REQUEST['user']) ? absint($_REQUEST['user']) : 0;
+    $role = isset($_REQUEST['role']) ? sanitize_key(wp_unslash($_REQUEST['role'])) : 'all'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
+    $user = isset($_REQUEST['user']) ? absint($_REQUEST['user']) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     $names = wp_roles()->get_names();
     if ($user) {
       $u = get_userdata($user);
@@ -320,7 +333,7 @@ final class MK_Admin_Menu {
       . '<script>(function(){var root=document.currentScript.closest(~.wrap.ame~),box=root.querySelector(~.amx-menu-loading~),button=box.querySelector(~button~);function load(){box.setAttribute(~aria-busy~,~true~);button.hidden=true;fetch(' . wp_json_encode($url) . ',{credentials:~same-origin~}).then(function(r){if(!r.ok)throw new Error();return r.json();}).then(function(r){if(!root.isConnected)return;if(!r.success||!r.data||!r.data.html)throw new Error();var d=new DOMParser().parseFromString(r.data.html,~text/html~),next=d.querySelector(~.wrap.ame~);if(!next)throw new Error();next=document.importNode(next,true);root.replaceWith(next);next.querySelectorAll(~script~).forEach(function(old){var s=document.createElement(~script~);s.text=old.text;old.replaceWith(s);});}).catch(function(){if(!root.isConnected)return;box.setAttribute(~aria-busy~,~false~);box.querySelector(~p~).textContent=' . wp_json_encode($error) . ';button.hidden=false;});}button.addEventListener(~click~,load);load();})();</script>';
   }
   public static function scope_action() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_scope');
     $sc = self::scope_req();
     $op = isset($_POST['op']) ? sanitize_key($_POST['op']) : '';
@@ -483,7 +496,7 @@ final class MK_Admin_Menu {
   }
   public static function add_page() {
     add_menu_page(self::t('Admino'), self::t('Admino'), 'manage_options', self::SLUG, [__CLASS__, 'page'], self::menu_icon(), 81);
-    if (isset($GLOBALS['pagenow']) && $GLOBALS['pagenow'] === 'options-general.php' && isset($_GET['page']) && $_GET['page'] === self::SLUG) { wp_safe_redirect(add_query_arg($_GET, admin_url('admin.php'))); exit; }
+    if (isset($GLOBALS['pagenow']) && $GLOBALS['pagenow'] === 'options-general.php' && isset($_GET['page']) && $_GET['page'] === self::SLUG) { wp_safe_redirect(add_query_arg($_GET, admin_url('admin.php'))); exit; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Old settings URL: sends the same query on to the new page, changes nothing.
   }
   public static function capture() {
     global $menu, $submenu;
@@ -599,12 +612,19 @@ final class MK_Admin_Menu {
     // Icons off: only where the menu shows names. In the collapsed menu and on tablet widths the icons stay, or the items could not be told apart.
     $ic = get_option(self::ICONS, []);
     if (!empty($ic['off'])) { $o .= '@media(min-width:961px){body:not(.folded) #adminmenu .wp-menu-image{display:none!important}body:not(.folded) #adminmenu div.wp-menu-name{padding-left:12px!important}}@media(max-width:782px){#adminmenu .wp-menu-image{display:none!important}#adminmenu div.wp-menu-name{padding-left:12px!important}}'; }
-    if ($o !== '') { echo '<style>' . $o . '</style>'; }
+    if ($o !== '') { self::print_css('mk-ame-menu', $o); }
   }
 
   // One time: the top bar used to be one list for admin and website. Now each has its own list, and items that were in both come back in both.
   public static function bar_split() {
-    if (get_option(self::SPLIT)) { return; }
+    // Runs on every request, so read the flag from the autoloaded options and avoid an extra query.
+    $all = wp_load_alloptions();
+    if (!empty($all[self::SPLIT])) { return; }
+    if (get_option(self::SPLIT)) {
+      // Done before, but saved without autoload by older versions: fix that once.
+      if (function_exists('wp_set_option_autoload')) { wp_set_option_autoload(self::SPLIT, true); }
+      return;
+    }
     $bar = get_option(self::BAR, []);
     $bar = is_array($bar) ? $bar : [];
     $la = (isset($bar['lists']) && is_array($bar['lists'])) ? $bar['lists'] : [];
@@ -637,7 +657,7 @@ final class MK_Admin_Menu {
       update_option(self::BARF, ['lists' => $lf]);
     }
     if ($new) { update_option(self::CUS, $new); }
-    update_option(self::SPLIT, 1, false);
+    update_option(self::SPLIT, 1, true);
   }
   public static function assets($hook) {
     if ($hook === 'toplevel_page_' . self::SLUG) { wp_enqueue_script('jquery-ui-sortable'); }
@@ -732,10 +752,10 @@ final class MK_Admin_Menu {
 
   // ---------- Save ----------
   public static function save() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_save');
-    $in = isset($_POST['top']) ? (array) wp_unslash($_POST['top']) : [];
-    $sub = isset($_POST['sub']) ? (array) wp_unslash($_POST['sub']) : [];
+    $in = isset($_POST['top']) ? (array) wp_unslash($_POST['top']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized below (clean_slug, sanitize_text_field, esc_url_raw).
+    $sub = isset($_POST['sub']) ? (array) wp_unslash($_POST['sub']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized below (clean_slug, sanitize_text_field, esc_url_raw).
     uasort($in, [__CLASS__, 'cmp_pos']);
     $out = ['top' => [], 'sub' => []];
     foreach ($in as $i => $t) {
@@ -758,7 +778,7 @@ final class MK_Admin_Menu {
     // Keep their saved choices in case permissions or active plugins change later.
     if (!self::scope_default($sc)) { $out = self::keep_unlisted_settings($out, (array) self::scope_own($sc)); }
     // Icon choices from the picker hold for every role and user.
-    if (isset($_POST['icon']) && is_array($_POST['icon'])) { MK_AME_Look::save_map(wp_unslash($_POST['icon'])); }
+    if (isset($_POST['icon']) && is_array($_POST['icon'])) { MK_AME_Look::save_map(wp_unslash($_POST['icon'])); } // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Keys and values are checked in MK_AME_Look::save_map().
     self::scope_set($sc, $out);
     self::scope_back($sc, 'saved');
   }
@@ -775,18 +795,18 @@ final class MK_Admin_Menu {
     return $out;
   }
   public static function reset() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_reset');
     delete_option(self::OPT);
     wp_safe_redirect(add_query_arg(['page' => self::SLUG, 'reset' => 1], admin_url('admin.php')));
     exit;
   }
   public static function save_bar() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_save_bar');
-    if (isset($_POST['baricon']) && is_array($_POST['baricon'])) { MK_AME_Look::save_map(wp_unslash($_POST['baricon']), 'bmap'); }
+    if (isset($_POST['baricon']) && is_array($_POST['baricon'])) { MK_AME_Look::save_map(wp_unslash($_POST['baricon']), 'bmap'); } // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Keys and values are checked in MK_AME_Look::save_map().
     $ctx = (isset($_POST['ctx']) && $_POST['ctx'] === 'front') ? 'front' : 'admin';
-    $in = isset($_POST['bar']) ? (array) wp_unslash($_POST['bar']) : [];
+    $in = isset($_POST['bar']) ? (array) wp_unslash($_POST['bar']) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized below (clean_slug, sanitize_text_field, esc_url_raw).
     $out = ['lists' => []];
     $old = [];
     foreach (self::custom_links() as $cl) { $old[$cl['id']] = $cl; }
@@ -837,7 +857,7 @@ final class MK_Admin_Menu {
     return $out;
   }
     public static function reset_bar() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_reset_bar');
     $ctx = (isset($_POST['ctx']) && $_POST['ctx'] === 'front') ? 'front' : 'admin';
     delete_option($ctx === 'front' ? self::BARF : self::BAR);
@@ -852,7 +872,7 @@ final class MK_Admin_Menu {
     return is_array($r) ? $r : [];
   }
   private static function bar_role_req() {
-    $role = isset($_REQUEST['role']) ? sanitize_key(wp_unslash($_REQUEST['role'])) : 'all';
+    $role = isset($_REQUEST['role']) ? sanitize_key(wp_unslash($_REQUEST['role'])) : 'all'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     return ($role !== 'all' && isset(wp_roles()->get_names()[$role])) ? $role : 'all';
   }
   private static function bar_cfg($ctx, $role = 'all') {
@@ -877,7 +897,7 @@ final class MK_Admin_Menu {
     exit;
   }
   public static function bar_role_action() {
-    if (!current_user_can('manage_options')) { wp_die(self::t('Access denied.')); }
+    if (!current_user_can('manage_options')) { wp_die(esc_html(self::t('Access denied.'))); }
     check_admin_referer('mk_ame_bar_role');
     $ctx = (isset($_POST['ctx']) && $_POST['ctx'] === 'front') ? 'front' : 'admin';
     $role = self::bar_role_req();
@@ -958,25 +978,25 @@ final class MK_Admin_Menu {
 
   public static function page() {
     if (!current_user_can('manage_options')) { return; }
-    $tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : '';
-    if ($tab === '' && !isset($_GET['saved']) && !isset($_GET['reset'])) { $tab = 'overview'; }
+    $tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
+    if ($tab === '' && !isset($_GET['saved']) && !isset($_GET['reset'])) { $tab = 'overview'; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     if (!in_array($tab, array_merge(['top', 'topfront', 'colors', 'logos', 'menulogo', 'loginlogo', 'order'], MK_AME_Extras::TABS), true)) { $tab = 'left'; }
     $base = admin_url('admin.php?page=' . self::SLUG);
     $css = '<style>.ame-header{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#fff;border-bottom:1px solid #e0e0e0;padding:18px 28px;margin:-10px -20px 24px -22px}.ame-brand{display:flex;gap:10px;align-items:center;color:#1e1e1e}.ame-brand .ame-logo{display:block;width:32px;height:32px;margin:-4px 0}.ame .ame-header h1{font-size:18px;font-weight:600;line-height:1.15;margin:0;padding:0;color:#1e1e1e}.ame-header-note{font-size:12px;color:#666}.ame-src{flex:none;font-size:12px;line-height:1.4;color:#666;background:#f0f0f0;border-radius:10px;padding:2px 8px;margin:0 6px;white-space:nowrap}.ame-ver{font-size:12px;color:#888;background:#f0f0f0;padding:2px 8px;border-radius:10px}.ame-nav{display:flex;gap:18px;flex-wrap:wrap}.ame-nav a{text-decoration:none;color:#555;font-size:13px;font-weight:500;box-shadow:none}.ame-nav a:hover,.ame-nav a:focus{color:#7c3aed;box-shadow:none;outline:none}.ame-nav a.on{color:#7c3aed;font-weight:600}.amh-wrap{padding:4px 0 40px}@media(max-width:782px){.ame-header{flex-direction:column;align-items:flex-start}}body.toplevel_page_mk-admin-menu #wpbody-content>div.notice,body.toplevel_page_mk-admin-menu #wpbody-content>div.updated,body.toplevel_page_mk-admin-menu #wpbody-content>div.error{display:none}.wrap.ame>div.notice,.wrap.ame>div.updated,.wrap.ame>div.error{box-sizing:border-box;max-width:1280px;margin:0 0 14px}.ame-opt{margin:0 0 16px;max-width:1200px}.ame-opt label{font-weight:600}.ame-opt .description{display:block;margin:4px 0 0 24px}.ame ul{margin:0;padding:0;list-style:none;max-width:1200px}.ame-row{margin:0 0 6px}.ame-head{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:8px 12px}.ame-grip{cursor:grab;color:#8c8f94;font-size:16px;line-height:1;letter-spacing:-3px;user-select:none}.ame-title{flex:1;min-width:0}.ame-name{flex:1}.ame-muted{color:#8c8f94;font-style:italic}.ame-sep .ame-head{background:#f6f7f7;border-style:dashed}.ame-hide{white-space:nowrap}.ame-sub{margin:6px 0 10px 32px!important}.ame-ph{height:44px;border:1px dashed var(--amx-main,#2271b1);background:var(--amx-tint,#f0f6fc);margin-bottom:6px}.ame-row:has(> .ame-head > .ame-hide input:checked) > .ame-head{background:#f6f7f7;border-style:dashed}.ame-row:has(> .ame-head > .ame-hide input:checked) > .ame-head > :not(.ame-hide):not(.ame-edit):not(.ame-sepedit){opacity:.5}.ame h2{margin:24px 0 8px}.ame .nav-tab-wrapper{margin-bottom:16px}.ame-url{flex:1 1 auto;min-width:0}.ame-custom .ame-title{flex:0 0 240px}.ame-reset{background:none;border:0;color:var(--amx-main,#2271b1);cursor:pointer;text-decoration:underline;padding:0 4px;font-size:13px}.ame-hide{min-width:100px}.ame-remove{background:none;border:0;color:#b32d2e;cursor:pointer;text-decoration:underline;padding:0 4px;font-size:13px}.ame-remove:hover{color:#8a1f1f}.ame-custom > .ame-head{border-left:3px solid var(--amx-main,#2271b1)}.ame-title::placeholder{color:#8c8f94;font-style:italic;opacity:1}.ame-icon-note{color:#8c8f94;font-size:12px;font-style:italic;white-space:nowrap}.ame .ame-head,.ame-cols{display:grid;grid-template-columns:20px 36px minmax(160px,1fr) 170px 110px 64px;grid-template-areas:~grip tog name note where hide~;column-gap:12px;align-items:center}.ame-tab-left .ame-head,.ame-tab-left .ame-cols{grid-template-columns:20px 36px minmax(160px,1fr) 170px 64px;grid-template-areas:~grip tog name note hide~}.ame-head>.ame-grip{grid-area:grip}.ame-head>.ame-toggle,.ame-head>.ame-remove{grid-area:tog;justify-self:start}.ame-head>.ame-title,.ame-head>.ame-name{grid-area:name;width:100%;min-width:0}.ame-head>.ame-reset,.ame-head>.ame-icon-note{grid-area:note;justify-self:start}.ame-head>.ame-url{grid-area:note;width:100%;min-width:0}.ame-head>.ame-hide{grid-area:hide;justify-self:center;min-width:0;font-size:0}.ame-cols{max-width:1200px;box-sizing:border-box;padding:0 13px;margin:0 0 6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:#646970}.ame-cols>span:last-child{justify-self:center}.ame-toggle{display:inline-flex;align-items:center;gap:1px;background:none;border:0;padding:2px;cursor:pointer;color:var(--amx-main,#2271b1);border-radius:3px}.ame-toggle:hover{background:var(--amx-tint,#f0f6fc)}.ame-toggle .dashicons{font-size:16px;width:16px;height:16px;transition:transform .15s}.ame-toggle.is-open .dashicons{transform:rotate(90deg)}.ame-count{font-size:11px;color:#646970}.ame-head>.ame-remove{padding:2px;text-decoration:none}.ame-remove .dashicons{font-size:16px;width:16px;height:16px}.ame-lang-nl .ame-head,.ame-lang-nl .ame-cols{grid-template-columns:20px 36px minmax(160px,1fr) 170px 110px 72px}.ame-lang-nl.ame-tab-left .ame-head,.ame-lang-nl.ame-tab-left .ame-cols{grid-template-columns:20px 36px minmax(160px,1fr) 170px 72px}@media(max-width:960px){.ame .ame-head{display:flex;flex-wrap:wrap}.ame-head>.ame-title{flex:1 1 200px}.ame-head>.ame-hide{font-size:13px}.ame-cols{display:none}}.ame-hide{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-width:0;border-radius:6px;cursor:pointer;color:#8c8f94}.ame-hide:hover{background:#f0f0f1;color:#1d2327}.ame-hide input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.ame-hide input{appearance:none!important;-webkit-appearance:none!important;background:none!important;border:0!important;box-shadow:none!important;outline:0!important;opacity:0!important;position:absolute!important;inset:0;width:100%!important;height:100%!important;min-width:0!important;margin:0!important}.ame-hide input:before{display:none!important;content:none!important}.ame-eye{display:flex;pointer-events:none}.ame-eye svg{width:20px;height:20px}.ame-eye .off{display:none}.ame-hide input:checked + .ame-eye .on{display:none}.ame-hide input:checked + .ame-eye .off{display:block}.ame-hide input:disabled{cursor:default}.ame-hide:has(input:disabled){opacity:.5;cursor:default}.ame-hide:has(input:disabled):hover{background:none}.ame .ame-row > .ame-head{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}.ame .ame-row > .ame-head > *{order:5}.ame .ame-row > .ame-head > .ame-grip{order:0}.ame .ame-row > .ame-head > .ame-toggle{order:6;min-width:46px;justify-content:flex-end}.ame .ame-row > .ame-head::after{content:~~;order:5;flex:1 1 0;min-width:0}.ame .ame-row > .ame-head > .ame-title,.ame .ame-row > .ame-head > .ame-name{order:2}.ame .ame-row > .ame-head > .ame-reset{order:3}.ame .ame-row > .ame-head > .ame-icon-note{order:4}.ame .ame-row > .ame-head > .ame-url{order:5}.ame .ame-row > .ame-head > .ame-hide{order:9}.ame .ame-row > .ame-head > .ame-remove{order:7}.ame .ame-row > .ame-head > .ame-edit{order:8}.ame-edit .ck{display:none}.ame .ame-row.is-edit > .ame-head > .ame-edit .ck{display:block}.ame .ame-row.is-edit > .ame-head > .ame-edit .pen{display:none}.ame .ame-row.is-edit > .ame-head > .ame-edit{color:var(--amx-main,#2271b1)}.ame-addp{margin:8px 0 24px}.ame .ame-row > .ame-head > .ame-hide,.ame .ame-row > .ame-head > .ame-edit,.ame .ame-row > .ame-head > .ame-remove,.ame .ame-row > .ame-head > .ame-grip,.ame .ame-row > .ame-head > .ame-toggle{flex:none}.ame .ame-row > .ame-head > .ame-title{flex:0 1 auto;width:auto}.ame .ame-row > .ame-head > .ame-url{flex:1 1 0;width:auto;min-width:0}.ame-icon-note:empty{display:none}.ame .ame-row:not(.is-edit) > .ame-head > .ame-title,.ame .ame-row:not(.is-edit) > .ame-head > .ame-url{border-color:transparent!important;background:transparent!important;box-shadow:none!important;pointer-events:none;padding-left:0;padding-right:0;field-sizing:content;min-width:40px;max-width:360px}.ame .ame-row:not(.is-edit) > .ame-head > .ame-title{color:#1d2327;font-weight:500}.ame .ame-row:not(.is-edit) > .ame-head > .ame-title::placeholder{color:#1d2327;font-style:normal;opacity:1}.ame .ame-row:not(.is-edit) > .ame-head > .ame-url{font-size:12px;color:#8c8f94;max-width:none}.ame .ame-row:not(.is-edit) > .ame-head > .ame-url:placeholder-shown{display:none}.ame .ame-row.is-edit > .ame-head > .ame-title{flex:0 1 200px;min-width:110px}.ame .ame-row.is-edit:not(.ame-custom) > .ame-head > .ame-title{flex:1 1 auto;max-width:420px}.ame .ame-row.is-edit > .ame-head > .ame-url{flex:1 1 200px;min-width:130px}.ame-edit,.ame-remove{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:6px;background:none;cursor:pointer;color:#8c8f94;text-decoration:none}.ame-edit:hover{background:#f0f0f1;color:#1d2327}.ame-remove{color:#b32d2e}.ame-remove:hover{background:#fcf0f1;color:#8a1f1f}.ame-edit svg,.ame-remove svg{width:18px;height:18px;pointer-events:none}.ame .ame-row > .ame-head > .ame-edit{visibility:visible}.ame .ame-row > .ame-head:hover > .ame-edit,.ame .ame-row.is-edit > .ame-head > .ame-edit{visibility:visible}.ame .ame-row > .ame-head > .ame-remove{display:none}.ame .ame-row.is-edit > .ame-head > .ame-remove{display:inline-flex}@media(hover:none){.ame .ame-row > .ame-head > .ame-edit{visibility:visible}}</style>';
-    $js = '<script>jQuery(function($){$(~.ame-list~).sortable({handle:~.ame-grip~,items:~>li~,connectWith:($(~.ame-add~).length?~.ame-list~:false),placeholder:~ame-ph~,receive:function(e,ui){if(!ui.item.hasClass(~ame-custom~)){ui.sender.sortable(~cancel~)}}});$(~.ame-toggle~).on(~click~,function(){var o=$(this).toggleClass(~is-open~).hasClass(~is-open~);$(this).attr(~aria-expanded~,o?~true~:~false~).closest(~li~).children(~ul.ame-sub~).toggle(o)});$(document).on(~click~,~.ame-remove~,function(){var li=$(this).closest(~li~);if(li.hasClass(~ame-new~)){li.remove()}else{li.find(~.ame-del~).first().val(1);li.hide()}});function sy(i){var o=i.attr(~data-orig~);i.siblings(~.ame-reset~).toggle(o!==undefined&&i.val()!==o)}$(~.ame-title[data-orig]~).each(function(){sy($(this))}).on(~input~,function(){sy($(this))});$(document).on(~click~,~.ame-reset~,function(){var i=$(this).siblings(~.ame-title~);i.val(i.attr(~data-orig~));sy(i)});$(document).off(~mousedown.amee~,~.ame-edit,.ame-remove~).on(~mousedown.amee~,~.ame-edit,.ame-remove~,function(e){e.preventDefault()});$(document).off(~click.amee~,~.ame-edit~).on(~click.amee~,~.ame-edit~,function(){var li=$(this).closest(~li~),hd=li.children(~.ame-head~);function snap(){return hd.find(~.ame-title,.ame-url~).map(function(){return this.value}).get().join(~|~)}if(!li.hasClass(~is-edit~)){li.addClass(~is-edit~).data(~snap~,snap());hd.find(~.ame-title~).focus();return}if(document.activeElement){document.activeElement.blur()}var isnew=li.hasClass(~ame-new~);if(isnew&&!hd.find(~.ame-title~).val()&&!hd.find(~.ame-url~).val()){li.remove();return}if(isnew||li.data(~snap~)!==snap()){var f=li.closest(~form~)[0];if(f){if(f.requestSubmit){f.requestSubmit()}else{$(f).trigger(~submit~)}return}}li.removeClass(~is-edit~)});$(document).off(~focusin.amee~,~.ame-head .ame-title,.ame-head .ame-url~).on(~focusin.amee~,~.ame-head .ame-title,.ame-head .ame-url~,function(){$(this).closest(~li~).addClass(~is-edit~)});$(document).off(~focusout.amee~,~.ame-head~).on(~focusout.amee~,~.ame-head~,function(){var h=this,li=$(h).closest(~li~);setTimeout(function(){if(!h.contains(document.activeElement)&&!li.hasClass(~ame-new~)){li.removeClass(~is-edit~)}},0)});$(document).off(~keydown.amee~,~.ame-head .ame-title,.ame-head .ame-url~).on(~keydown.amee~,~.ame-head .ame-title,.ame-head .ame-url~,function(e){if(e.which===13){e.preventDefault();$(this).blur()}});var n=0;$(~.ame-add~).on(~click~,function(){var ul=$(this).closest(~p~).prevAll(~ul.ame-list~).first();n++;var p=~bar[0][rows][~+(900+n)+~]~;var h=$(~<div>~).addClass(~ame-head~);h.append($(~<span>~).addClass(~ame-grip~).html(~&#8942;&#8942;~));h.append($(~<input>~).attr({type:~hidden~,name:p+~[slug]~,value:~new~}));h.append($(~<input>~).attr({type:~hidden~,name:p+~[pos]~,value:0}).addClass(~pos~));h.append($(~<input>~).attr({type:~text~,name:p+~[title]~,placeholder:~' . esc_js(self::t('Name')) . '~}).addClass(~ame-title~));h.append($(~<input>~).attr({type:~text~,name:p+~[url]~,list:~ame-urls~,placeholder:~' . esc_js(self::t('URL or admin page')) . '~}).addClass(~ame-url~));h.append($(~<input>~).attr({type:~hidden~,name:p+~[custom]~,value:1}));h.append($(~<button>~).attr({type:~button~,title:~' . esc_js(__('Delete')) . '~}).addClass(~ame-remove~).html(' . wp_json_encode(self::TRASH) . '));h.append($(~<label>~).addClass(~ame-hide~).append($(~<input>~).attr({type:~checkbox~,name:p+~[hidden]~,value:1})).append($(~<span>~).addClass(~ame-eye~).html(' . wp_json_encode(self::EYE_INNER) . ')));h.append($(~<button>~).attr({type:~button~,title:~' . esc_js(self::t('Edit')) . '~}).addClass(~ame-edit~).html(' . wp_json_encode(self::PEN) . '));var li=$(~<li>~).addClass(~ame-row ame-custom ame-new is-edit~).append(h);ul.append(li);$(~.ame-list~).sortable(~refresh~);li[0].scrollIntoView({block:~center~});h.find(~.ame-title~).focus()});$(~.ame-form~).on(~submit~,function(){$(~.ame-title[data-orig]~).each(function(){if($(this).val()===$(this).attr(~data-orig~)){$(this).val(~~)}});$(~ul.ame-list~).each(function(){var idx=$(this).data(~idx~);$(this).children(~li~).each(function(i){var hd=$(this).children(~.ame-head~);hd.find(~input~).each(function(){var nm=this.name;if(nm&&nm.indexOf(~bar[~)===0){this.name=~bar[~+idx+~][rows][~+i+~]~+nm.substring(nm.lastIndexOf(~[~))}});hd.find(~.pos~).val(i)})})})});</script>';
+    $js = '<script>jQuery(function($){$(~.ame-list~).sortable({handle:~.ame-grip~,items:~>li~,connectWith:($(~.ame-add~).length?~.ame-list~:false),placeholder:~ame-ph~,receive:function(e,ui){if(!ui.item.hasClass(~ame-custom~)){ui.sender.sortable(~cancel~)}}});$(~.ame-toggle~).on(~click~,function(){var o=$(this).toggleClass(~is-open~).hasClass(~is-open~);$(this).attr(~aria-expanded~,o?~true~:~false~).closest(~li~).children(~ul.ame-sub~).toggle(o)});$(document).on(~click~,~.ame-remove~,function(){var li=$(this).closest(~li~);if(li.hasClass(~ame-new~)){li.remove()}else{li.find(~.ame-del~).first().val(1);li.hide()}});function sy(i){var o=i.attr(~data-orig~);i.siblings(~.ame-reset~).toggle(o!==undefined&&i.val()!==o)}$(~.ame-title[data-orig]~).each(function(){sy($(this))}).on(~input~,function(){sy($(this))});$(document).on(~click~,~.ame-reset~,function(){var i=$(this).siblings(~.ame-title~);i.val(i.attr(~data-orig~));sy(i)});$(document).off(~mousedown.amee~,~.ame-edit,.ame-remove~).on(~mousedown.amee~,~.ame-edit,.ame-remove~,function(e){e.preventDefault()});$(document).off(~click.amee~,~.ame-edit~).on(~click.amee~,~.ame-edit~,function(){var li=$(this).closest(~li~),hd=li.children(~.ame-head~);function snap(){return hd.find(~.ame-title,.ame-url~).map(function(){return this.value}).get().join(~|~)}if(!li.hasClass(~is-edit~)){li.addClass(~is-edit~).data(~snap~,snap());hd.find(~.ame-title~).focus();return}if(document.activeElement){document.activeElement.blur()}var isnew=li.hasClass(~ame-new~);if(isnew&&!hd.find(~.ame-title~).val()&&!hd.find(~.ame-url~).val()){li.remove();return}if(isnew||li.data(~snap~)!==snap()){var f=li.closest(~form~)[0];if(f){if(f.requestSubmit){f.requestSubmit()}else{$(f).trigger(~submit~)}return}}li.removeClass(~is-edit~)});$(document).off(~focusin.amee~,~.ame-head .ame-title,.ame-head .ame-url~).on(~focusin.amee~,~.ame-head .ame-title,.ame-head .ame-url~,function(){$(this).closest(~li~).addClass(~is-edit~)});$(document).off(~focusout.amee~,~.ame-head~).on(~focusout.amee~,~.ame-head~,function(){var h=this,li=$(h).closest(~li~);setTimeout(function(){if(!h.contains(document.activeElement)&&!li.hasClass(~ame-new~)){li.removeClass(~is-edit~)}},0)});$(document).off(~keydown.amee~,~.ame-head .ame-title,.ame-head .ame-url~).on(~keydown.amee~,~.ame-head .ame-title,.ame-head .ame-url~,function(e){if(e.which===13){e.preventDefault();$(this).blur()}});var n=0;$(~.ame-add~).on(~click~,function(){var ul=$(this).closest(~p~).prevAll(~ul.ame-list~).first();n++;var p=~bar[0][rows][~+(900+n)+~]~;var h=$(~<div>~).addClass(~ame-head~);h.append($(~<span>~).addClass(~ame-grip~).html(~&#8942;&#8942;~));h.append($(~<input>~).attr({type:~hidden~,name:p+~[slug]~,value:~new~}));h.append($(~<input>~).attr({type:~hidden~,name:p+~[pos]~,value:0}).addClass(~pos~));h.append($(~<input>~).attr({type:~text~,name:p+~[title]~,placeholder:~' . esc_js(self::t('Name')) . '~}).addClass(~ame-title~));h.append($(~<input>~).attr({type:~text~,name:p+~[url]~,list:~ame-urls~,placeholder:~' . esc_js(self::t('URL or admin page')) . '~}).addClass(~ame-url~));h.append($(~<input>~).attr({type:~hidden~,name:p+~[custom]~,value:1}));h.append($(~<button>~).attr({type:~button~,title:~' . esc_js(self::t('Delete')) . '~}).addClass(~ame-remove~).html(' . wp_json_encode(self::TRASH) . '));h.append($(~<label>~).addClass(~ame-hide~).append($(~<input>~).attr({type:~checkbox~,name:p+~[hidden]~,value:1})).append($(~<span>~).addClass(~ame-eye~).html(' . wp_json_encode(self::EYE_INNER) . ')));h.append($(~<button>~).attr({type:~button~,title:~' . esc_js(self::t('Edit')) . '~}).addClass(~ame-edit~).html(' . wp_json_encode(self::PEN) . '));var li=$(~<li>~).addClass(~ame-row ame-custom ame-new is-edit~).append(h);ul.append(li);$(~.ame-list~).sortable(~refresh~);li[0].scrollIntoView({block:~center~});h.find(~.ame-title~).focus()});$(~.ame-form~).on(~submit~,function(){$(~.ame-title[data-orig]~).each(function(){if($(this).val()===$(this).attr(~data-orig~)){$(this).val(~~)}});$(~ul.ame-list~).each(function(){var idx=$(this).data(~idx~);$(this).children(~li~).each(function(i){var hd=$(this).children(~.ame-head~);hd.find(~input~).each(function(){var nm=this.name;if(nm&&nm.indexOf(~bar[~)===0){this.name=~bar[~+idx+~][rows][~+i+~]~+nm.substring(nm.lastIndexOf(~[~))}});hd.find(~.pos~).val(i)})})})});</script>';
     $h = '<div class=~wrap ame ame-tab-' . $tab . ' ame-lang-' . self::lang() . '~><header class=~ame-header~><span class=~ame-brand~><img class=~ame-logo~ src=~' . esc_url(plugin_dir_url(__FILE__) . 'assets/adminino-icon.svg') . '~ alt=~~ width=~32~ height=~32~><h1>' . esc_html(self::t('Admino')) . '</h1><span class=~ame-ver~>v' . esc_html(self::version()) . '</span></span>' . self::header_nav($tab, $base) . '</header><hr class=~wp-header-end~>';
     // Get started, About and Release notes are not settings: they open from the header, full width, without the side panel.
     if (in_array($tab, ['start', 'about', 'notes'], true)) {
-      echo strtr($css . $h, '~', chr(34)) . '<div class="amh-wrap" style="' . MK_AME_Extras::vars() . '">' . MK_AME_Help::tab($tab) . '</div></div>';
+      self::out(strtr($css . $h, '~', chr(34)) . '<div class="amh-wrap" style="' . esc_attr(MK_AME_Extras::vars()) . '">' . MK_AME_Help::tab($tab) . '</div></div>');
       return;
     }
     $h .= MK_AME_Extras::sidebar($tab, $base);
-    if (isset($_GET['saved'])) { $h .= self::toast(self::t('Saved.')); }
-    if (isset($_GET['reset'])) { $h .= self::toast(self::t('Reset to the defaults.')); }
+    if (isset($_GET['saved'])) { $h .= self::toast(self::t('Saved.')); } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
+    if (isset($_GET['reset'])) { $h .= self::toast(self::t('Reset to the defaults.')); } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     if ($tab === 'colors' || $tab === 'logos' || $tab === 'menulogo' || $tab === 'loginlogo' || $tab === 'order' || in_array($tab, MK_AME_Extras::TABS, true)) {
       // These tabs print their own markup with normal quotes.
       $body = in_array($tab, MK_AME_Extras::TABS, true) ? MK_AME_Extras::tab($tab) : ($tab === 'order' ? MK_AME_Order::tab() : MK_AME_Design::tab($tab));
-      echo strtr($css . $h, '~', chr(34)) . $body . MK_AME_Extras::sidebar_end() . '</div>';
+      self::out(strtr($css . $h, '~', chr(34)) . $body . MK_AME_Extras::sidebar_end() . '</div>');
       return;
     }
     $h .= ($tab === 'top' || $tab === 'topfront') ? self::tab_top($tab === 'topfront' ? 'front' : 'admin') : self::tab_left();
@@ -984,7 +1004,24 @@ final class MK_Admin_Menu {
     // Hiding a parent also shows its sub items as hidden (ticked and locked). On save their own choice is sent,
     // so unhiding the parent later brings them back exactly as they were.
     $js .= '<script>jQuery(function($){function kids(cb){return $(cb).closest(~li~).children(~ul~).find(~.ame-head .ame-hide input[type=checkbox]~);}function sync(cb){var on=cb.checked;kids(cb).each(function(){var k=$(this);if(on){if(!k.prop(~disabled~)){k.data(~own~,this.checked);}this.checked=true;k.prop(~disabled~,true);}else if(k.prop(~disabled~)){this.checked=!!k.data(~own~);k.prop(~disabled~,false);}});}$(~.ame-head .ame-hide input[type=checkbox]~).filter(function(){return kids(this).length>0;}).each(function(){if(this.checked){sync(this);}}).on(~change~,function(){sync(this);});$(~.ame-form~).on(~submit~,function(){$(this).find(~.ame-hide input:disabled~).each(function(){this.checked=!!$(this).data(~own~);$(this).prop(~disabled~,false);});});});</script>';
-    echo strtr($css . $h . $js . '</div>', '~', chr(34));
+    self::out(strtr($css . $h . $js . '</div>', '~', chr(34)));
+  }
+  // Prints the settings page. The markup is built above from escaped parts. Its CSS and JS blocks
+  // go through the WordPress style and script API, each in its own place, so scripts that look
+  // for their surrounding element keep working.
+  private static function out($html) {
+    $parts = preg_split('#(<style[^>]*>.*?</style>|<script[^>]*>.*?</script>)#s', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $n = 0;
+    foreach ($parts as $part) {
+      if ($part === '') { continue; }
+      if (strpos($part, '<style') === 0) {
+        self::print_css('mk-ame-page-' . (++$n), preg_replace('#^<style[^>]*>|</style>$#', '', $part));
+      } elseif (strpos($part, '<script') === 0) {
+        wp_print_inline_script_tag(preg_replace('#^<script[^>]*>|</script>$#', '', $part));
+      } else {
+        echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Settings page markup, built from escaped parts (esc_html, esc_attr, esc_url) in the tab builders.
+      }
+    }
   }
 
   // Edit menu of a separator: Duplicate or Delete. WordPress separators cannot be removed, so Delete hides those.
@@ -1009,7 +1046,7 @@ final class MK_Admin_Menu {
   private static function sep_assets() {
     $css = '<style>.ame .ame-row > .ame-head > .ame-sepedit{order:8;flex:none;visibility:visible}.ame .ame-row > .ame-head:hover > .ame-sepedit,.ame .ame-row.is-sepm > .ame-head > .ame-sepedit{visibility:visible}@media(hover:none){.ame .ame-row > .ame-head > .ame-sepedit{visibility:visible}}.ame-sepedit{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:6px;background:none;cursor:pointer;color:#8c8f94}.ame-sepedit:hover{background:#f0f0f1;color:#1d2327}.ame-sepedit svg{width:18px;height:18px;pointer-events:none}.ame-sepedit .ck{display:none}'
       . '.ame-sepm{position:absolute;z-index:60;right:8px;top:calc(100% + 4px);background:#fff;border:1px solid #dcdcde;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;display:flex;flex-direction:column;min-width:150px}.ame-sepm button{background:none;border:0;border-radius:5px;text-align:left;padding:8px 10px;font-size:13px;cursor:pointer;color:#1d2327}.ame-sepm button:hover{background:#f0f0f1}.ame-sepm button.del{color:#b32d2e}.ame-sepm button.del:hover{background:#fcf0f1}.ame-flash > .ame-head{box-shadow:0 0 0 2px var(--amx-main,#2271b1);transition:box-shadow .3s}.ame-pulse{box-shadow:0 0 0 3px var(--amx-tint,#f0f6fc)!important}</style>';
-    $js = '<script>jQuery(function($){var DUP=' . wp_json_encode(self::t('Duplicate')) . ',DEL=' . wp_json_encode(__('Delete')) . ';function close(){$(~.ame-sepm~).remove();$(~.is-sepm~).removeClass(~is-sepm~);}'
+    $js = '<script>jQuery(function($){var DUP=' . wp_json_encode(self::t('Duplicate')) . ',DEL=' . wp_json_encode(self::t('Delete')) . ';function close(){$(~.ame-sepm~).remove();$(~.is-sepm~).removeClass(~is-sepm~);}'
       . 'function send(li){var f=li.closest(~form~)[0];if(f){if(f.requestSubmit){f.requestSubmit();}else{$(f).trigger(~submit~);}}}'
       . '$(document).off(~click.amsep~).on(~click.amsep~,~.ame-sepedit~,function(e){e.preventDefault();var b=$(this),hd=b.closest(~.ame-head~),li=hd.closest(~li~);if(hd.find(~.ame-sepm~).length){close();return;}close();li.addClass(~is-sepm~);hd.css(~position~,~relative~);var m=$(~<div class=ame-sepm></div>~);'
       . 'm.append($(~<button type=button></button>~).text(DUP).on(~click~,function(){var c=li.clone();c.removeClass(~is-sepm~).find(~.ame-sepm~).remove();var k=900+$(~.ame-sep~).length+Math.floor(Math.random()*90);c.find(~input~).each(function(){if(this.name){this.name=this.name.replace(/^top\\[\\d+\\]/,~top[~+k+~]~);}});c.find(~input[name$=\'[slug]\']~).val(~separator-mk-~+Date.now().toString(36));c.find(~.ame-hide input~).prop(~checked~,false);li.after(c);close();$(~.ame-list~).sortable(~refresh~);c.addClass(~ame-flash~);setTimeout(function(){c.removeClass(~ame-flash~);},1600);c.closest(~form~).find(~.submit .button-primary~).addClass(~ame-pulse~);}));'
@@ -1364,7 +1401,7 @@ final class MK_Admin_Menu {
       if (isset($cm[$id])) {
         $cc = $cm[$id];
         $title = $cc['title'];
-        $extra = '<input type=~text~ class=~ame-url~ list=~ame-urls~ name=~' . $nm . '[url]~ value=~' . esc_attr($cc['url']) . '~ placeholder=~' . esc_attr(self::t('URL')) . '~><input type=~hidden~ name=~' . $nm . '[custom]~ value=~1~><input type=~hidden~ class=~ame-del~ name=~' . $nm . '[del]~ value=~0~><button type=~button~ class=~ame-remove~ title=~' . esc_attr__('Delete') . '~>' . self::TRASH . '</button>' . $extra;
+        $extra = '<input type=~text~ class=~ame-url~ list=~ame-urls~ name=~' . $nm . '[url]~ value=~' . esc_attr($cc['url']) . '~ placeholder=~' . esc_attr(self::t('URL')) . '~><input type=~hidden~ name=~' . $nm . '[custom]~ value=~1~><input type=~hidden~ class=~ame-del~ name=~' . $nm . '[del]~ value=~0~><button type=~button~ class=~ame-remove~ title=~' . esc_attr(self::t('Delete')) . '~>' . self::TRASH . '</button>' . $extra;
       }
       if (self::$barico && !in_array($id, ['search', 'my-account', 'menu-toggle'], true)) { $extra .= MK_AME_Look::bar_picker_cell($id, self::$barctx === 'front'); }
       $h .= self::row($nm, $id, $ph, $title, $saved ? $saved['hidden'] : 0, false, $extra, !empty($nodes[$id]['i']) && !isset($cm[$id]), isset($cm[$id]) ? '' : self::bar_src($id, $nodes[$id])) . $inner . '</li>';
@@ -1468,7 +1505,7 @@ require_once __DIR__ . '/includes/look.php';
 MK_AME_Look::init();
 require_once __DIR__ . '/includes/help.php';
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
-  array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=mk-admin-menu')) . '">' . esc_html__('Settings') . '</a>');
+  array_unshift($links, '<a href="' . esc_url(admin_url('admin.php?page=mk-admin-menu')) . '">' . esc_html(MK_Admin_Menu::tr('Settings')) . '</a>');
   return $links;
 });
 require_once __DIR__ . '/includes/updater.php';

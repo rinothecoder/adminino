@@ -63,6 +63,7 @@ final class MK_AME_Look {
     add_action('wp_head', [__CLASS__, 'front_head'], 99);
     add_action('admin_post_mk_ame_save_look', [__CLASS__, 'save']);
     add_action('admin_enqueue_scripts', [__CLASS__, 'assets']);
+    add_action('admin_enqueue_scripts', [__CLASS__, 'flyout_assets']);
     add_filter('upload_mimes', [__CLASS__, 'font_mimes']);
     add_filter('wp_check_filetype_and_ext', [__CLASS__, 'font_check'], 10, 4);
   }
@@ -87,7 +88,8 @@ final class MK_AME_Look {
     $size = isset($o['size']) ? (int) $o['size'] : 20;
     $stroke = isset($o['stroke']) ? (float) $o['stroke'] : 2;
     return [
-      'on' => !empty($o['on']) ? 1 : 0,
+      // Suggested Lucide icons for the left menu were removed in 1.3.9. An old saved value is ignored.
+      'on' => 0,
       // Fixed: 20px and a 1.75 line work well everywhere, so there are no settings for them.
       'size' => 20,
       'stroke' => 1.75,
@@ -96,6 +98,22 @@ final class MK_AME_Look {
       'bmap' => (isset($o['bmap']) && is_array($o['bmap'])) ? $o['bmap'] : [],
       'svg' => (isset($o['svg']) && is_array($o['svg'])) ? $o['svg'] : [],
     ];
+  }
+  // Show submenus only as a flyout on the side, also for the section you are in. Off by default.
+  // WordPress opens the submenu of the current section inside the menu. This turns that item into a normal
+  // item, so its submenu flies out on hover or focus like all the others. Small screens keep the WordPress menu.
+  public static function flyout_on() {
+    $o = get_option('mk_ame_flyout', []);
+    return is_array($o) && !empty($o['on']);
+  }
+  public static function flyout_assets() {
+    if (!self::flyout_on()) { return; }
+    wp_register_style('mk-ame-flyout', false, [], '1.3.9');
+    wp_enqueue_style('mk-ame-flyout');
+    wp_add_inline_style('mk-ame-flyout', '@media screen and (min-width:783px){html:not(.amx-fly-ready) #adminmenu li.wp-has-current-submenu > .wp-submenu{display:none}}');
+    wp_register_script('mk-ame-flyout', false, [], '1.3.9', true);
+    wp_enqueue_script('mk-ame-flyout');
+    wp_add_inline_script('mk-ame-flyout', '(function(){var m=document.getElementById("adminmenu");if(!m)return;var items=[].slice.call(m.querySelectorAll("li.wp-has-current-submenu"));var A=["wp-has-current-submenu","wp-menu-open"],B=["wp-not-current-submenu","current","amx-fly"];function set(on){items.forEach(function(li){if(on){A.forEach(function(c){li.classList.remove(c);});B.forEach(function(c){li.classList.add(c);});}else{B.forEach(function(c){li.classList.remove(c);});A.forEach(function(c){li.classList.add(c);});li.classList.remove("opensub");}});}function run(){set(window.innerWidth>782);}run();document.documentElement.classList.add("amx-fly-ready");window.addEventListener("resize",run);})();');
   }
   // The Lucide icon for a menu item, or '' for its own icon.
   public static function pick($slug, $s = null) {
@@ -214,8 +232,9 @@ final class MK_AME_Look {
       $o .= $faces . 'body.wp-admin,body.wp-admin button,body.wp-admin input,body.wp-admin select,body.wp-admin textarea,body.wp-admin .button,body.wp-admin h1,body.wp-admin h2,body.wp-admin h3,body.wp-admin h4,body.wp-admin h5,body.wp-admin h6,#adminmenu,#adminmenu a,#adminmenu .wp-menu-name,.media-modal,.media-modal button,.media-modal input,.media-modal select,.media-modal textarea,.media-frame,.media-frame input,.media-frame select,.media-frame textarea,.media-frame button,.media-frame label,body.login{font-family:' . self::stack() . '}' . self::bar_css();
     }
     $o .= self::icons_css() . self::spacing_css();
-    if ($o !== '') { echo '<style id="mk-ame-look">' . $o . '</style>'; }
-    echo self::width_fix_js();
+    if ($o !== '') { MK_Admin_Menu::print_css('mk-ame-look', $o); }
+    $wf = self::width_fix_js();
+    if ($wf !== '') { wp_print_inline_script_tag($wf, ['id' => 'mk-ame-widthfix-js']); }
   }
   // Plugins that pin their own bars next to the menu with a fixed 160px (the default menu width) get the real width. Only needed when the menu is wider than the default.
   private static function width_fix_js() {
@@ -225,14 +244,14 @@ final class MK_AME_Look {
     $js = <<<'JS'
 (function(){var W=__W__;var skip=/#adminmenu|#wpcontent|#wpfooter|#wpadminbar|interface-interface-skeleton/;var done={};function walk(rules,cond,out){for(var i=0;i<rules.length;i++){var r=rules[i];if(r.type===1){var sel=r.selectorText||'';if(skip.test(sel)){continue;}var st=r.style,d=[];['width','max-width'].forEach(function(p){var v=st.getPropertyValue(p);if(/calc[(][ ]*100(%|vw)[ ]*-[ ]*160px[ ]*[)]/.test(v)){d.push(p+':'+v.replace('160px',W+'px')+' !important');}});if(st.getPropertyValue('left').trim()==='160px'&&/fixed|absolute/.test(st.getPropertyValue('position'))){d.push('left:'+W+'px !important');}if(d.length){var s=sel.split(',').map(function(x){x=x.trim();return /^body/.test(x)?x.replace('body','body:not(.folded)'):'body:not(.folded) '+x;}).join(',');var css='@media screen and (min-width:961px){'+s+'{'+d.join(';')+'}}';if(cond){css='@media '+cond+'{'+css+'}';}out.push(css);}}else if(r.type===4){try{walk(r.cssRules,r.conditionText||r.media.mediaText,out);}catch(e){}}}}function run(){var out=[];for(var i=0;i<document.styleSheets.length;i++){var s=document.styleSheets[i];if(s.ownerNode&&s.ownerNode.id==='mk-ame-widthfix'){continue;}var rules;try{rules=s.cssRules;}catch(e){continue;}if(rules){walk(rules,'',out);}}var css=out.join('');if(css===''||done.css===css){return;}done.css=css;var el=document.getElementById('mk-ame-widthfix');if(!el){el=document.createElement('style');el.id='mk-ame-widthfix';document.head.appendChild(el);}el.textContent=css;}document.addEventListener('DOMContentLoaded',run);window.addEventListener('load',function(){run();setTimeout(run,1500);});})();
 JS;
-    return '<script id="mk-ame-widthfix-js">' . str_replace('__W__', (string) (int) $w, $js) . '</script>';
+    return str_replace('__W__', (string) (int) $w, $js);
   }
   public static function front_head() {
     if (!is_admin_bar_showing()) { return; }
     $f = self::fonts();
     if (!$f['bar']) { return; }
     $faces = self::font_faces();
-    if ($faces !== '') { echo '<style id="mk-ame-look">' . $faces . self::bar_css() . '</style>'; }
+    if ($faces !== '') { MK_Admin_Menu::print_css('mk-ame-look', $faces . self::bar_css()); }
   }
   private static function icons_css() {
     $s = self::icons();
@@ -278,7 +297,7 @@ JS;
         $o .= $b . ':before{' . $paint . ';float:left!important;margin:' . round((32 - $sz) / 2, 1) . 'px 6px 0 0!important}';
       }
     }
-    if ($o !== '') { echo '<style id="mk-ame-bar-icons">@media screen and (min-width:783px){' . $o . '}</style>'; }
+    if ($o !== '') { MK_Admin_Menu::print_css('mk-ame-bar-icons', '@media screen and (min-width:783px){' . $o . '}'); }
   }
   public static function bar_picker_cell($id, $front) {
     $s = self::icons();
@@ -331,8 +350,11 @@ JS;
       if ($sp['pl'] || $sp['pr'] || $sp['gap'] || $sp['w'] !== 160) { update_option(self::SPACE, $sp); } else { delete_option(self::SPACE); }
     } elseif ($sec === 'icons') {
       $s = self::icons();
-      $s['on'] = !empty($p['on']) ? 1 : 0;
+      $s['on'] = 0;
       if (!empty($p['no_icons'])) { update_option('mk_ame_no_icons', ['off' => 1]); } else { delete_option('mk_ame_no_icons'); }
+      if (isset($p['flyout_field'])) {
+        if (!empty($p['flyout'])) { update_option('mk_ame_flyout', ['on' => 1], true); } else { delete_option('mk_ame_flyout'); }
+      }
       self::store($s);
     } elseif ($sec === 'baricons') {
       $s = self::icons();
@@ -387,7 +409,7 @@ JS;
       $h .= '<div class="amx-row"><label>' . esc_html(self::t($r[1])) . '</label><div><div class="amx-fpick" data-k="' . $k . '"><input type="hidden" name="' . $k . '" value="' . (int) $f[$k] . '" data-url="' . esc_attr($src($f[$k])) . '"><button type="button" class="button amx-fbtn">' . esc_html(self::t('Choose font file')) . '</button><span class="amx-fname" data-empty="' . esc_attr(self::t('No file chosen')) . '">' . esc_html($name($f[$k])) . '</span><button type="button" class="button-link button-link-delete amx-fclear"' . ($f[$k] ? '' : ' style="display:none"') . '>' . esc_html(self::t('Remove')) . '</button></div><div class="amx-hint">' . esc_html(self::t($r[2])) . '</div></div></div>';
     }
     $h .= '<div class="amx-row"><label>' . esc_html(self::t('Website')) . '</label><div><label><input type="checkbox" name="bar" value="1"' . ($f['bar'] ? ' checked' : '') . '> ' . esc_html(self::t('Also use this font in the top bar on your website')) . '</label></div></div>';
-    $h .= self::submit() . '</div><div><div class="amx-cap">' . esc_html(self::t('Preview')) . '</div><div class="amx-fpv" id="amx-fpv"><h3>' . esc_html(self::t('The quick brown fox')) . '</h3><p>' . esc_html(self::t('This is how text in your admin looks. Menus, buttons and form fields use the same font.')) . ' <strong>' . esc_html(self::t('Bold text looks like this.')) . '</strong></p><div class="amx-frow"><input type="text" value="' . esc_attr(self::t('A form field')) . '"><button type="button" class="button button-primary">' . esc_html(__('Save Changes')) . '</button></div></div></div></div></form>';
+    $h .= self::submit() . '</div><div><div class="amx-cap">' . esc_html(self::t('Preview')) . '</div><div class="amx-fpv" id="amx-fpv"><h3>' . esc_html(self::t('The quick brown fox')) . '</h3><p>' . esc_html(self::t('This is how text in your admin looks. Menus, buttons and form fields use the same font.')) . ' <strong>' . esc_html(self::t('Bold text looks like this.')) . '</strong></p><div class="amx-frow"><input type="text" value="' . esc_attr(self::t('A form field')) . '"><button type="button" class="button button-primary">' . esc_html(self::t('Save Changes')) . '</button></div></div></div></div></form>';
     $h .= '<script>(function($){if(!$)return;var pv=document.getElementById("amx-fpv");if(!pv)return;var n=0;'
       . 'function apply(){var r=$(".amx-fpick[data-k=reg] input").attr("data-url")||"",b=$(".amx-fpick[data-k=bold] input").attr("data-url")||"",on=$("input[name=on]").prop("checked");if(!on||!r||!window.FontFace){pv.style.fontFamily="";$(pv).find("h3,p,input,button,strong").css("font-family","");return;}n++;var fam="amx-pv-"+n,ls=[new FontFace(fam,"url("+JSON.stringify(r)+")",{weight:b?"100 500":"400"}).load()];if(b){ls.push(new FontFace(fam,"url("+JSON.stringify(b)+")",{weight:"600 900"}).load());}Promise.all(ls).then(function(fs){fs.forEach(function(f){document.fonts.add(f);});pv.style.fontFamily=fam;$(pv).find("h3,p,input,button,strong").css("font-family",fam);}).catch(function(){});}'
       . '$(".amx-fbtn").on("click",function(){var box=$(this).closest(".amx-fpick"),inp=box.find("input");if(!window.wp||!wp.media)return;var fr=wp.media({title:' . wp_json_encode(self::t('Choose font file')) . ',button:{text:' . wp_json_encode(self::t('Use this font')) . '},multiple:false});fr.on("select",function(){var a=fr.state().get("selection").first().toJSON();var fn=a.filename||(a.url||"").split("/").pop();if(!/\.woff2?$/i.test(fn)){alert(' . wp_json_encode(self::t('Please choose a .woff2 or .woff file.')) . ');return;}inp.val(a.id).attr("data-url",a.url);box.find(".amx-fname").text(fn);box.find(".amx-fclear").show();inp.trigger("change");apply();});fr.open();});'
@@ -416,7 +438,7 @@ JS;
     $form = '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" data-amx-reload="1" class="amx-qf"><input type="hidden" name="action" value="mk_ame_save_look"><input type="hidden" name="back" value="' . esc_attr($where) . '">' . wp_nonce_field('mk_ame_save_look', '_wpnonce', false, false);
     if ($where === 'left') {
       $off = get_option('mk_ame_no_icons', []);
-      $form .= '<input type="hidden" name="section" value="icons">' . $sw('on', $s['on'], 'Use Lucide icons') . $sw('no_icons', !empty($off['off']), "Don't show any icons at all");
+      $form .= '<input type="hidden" name="section" value="icons">' . $sw('no_icons', !empty($off['off']), 'Hide all icons') . '<input type="hidden" name="flyout_field" value="1"><label class="amx-qi" title="' . esc_attr(self::t('Submenus open on the side when you hover, also for the section you are in. Small screens keep the normal menu.')) . '">' . self::toggle('flyout', self::flyout_on()) . '<span>' . esc_html(self::t('Submenus on hover only')) . '</span></label>';
     } else {
       $form .= '<input type="hidden" name="section" value="baricons">' . $sw('bar_on', $s['bar_on'], 'Use Lucide icons in the top bar');
     }
@@ -426,8 +448,8 @@ JS;
     return $css . $form . $js;
   }
 
-  // Icons per place: 'left' for the left menu, 'bar' for the top bar.
-  public static function tab_icons($area = 'left') {
+  // Icons for the top bar. The tab for the left menu was removed in 1.3.9.
+  public static function tab_icons($area = 'bar') {
     $s = self::ensure();
     $base = admin_url('admin.php?page=' . MK_Admin_Menu::SLUG);
     $sw = function ($name, $on, $label) { return '<label style="display:flex;gap:10px;align-items:center">' . self::toggle($name, $on) . '<span>' . esc_html(self::t($label)) . '</span></label>'; };
@@ -438,34 +460,18 @@ JS;
       $h .= '<div class="amx-row"><label>' . esc_html(self::t('Lucide icons')) . '</label><div>' . $sw('bar_on', $s['bar_on'], 'Use Lucide icons in the top bar') . '</div></div>';
       $h .= '<div class="amx-row"><label>' . esc_html(self::t('Per item')) . '</label><div><p style="margin:6px 0 0">' . esc_html(self::t('Pick another icon for an item in the top bar editors: click the icon in front of the name.')) . ' <a href="' . esc_url($base . '&tab=top') . '">' . esc_html(self::t('Top bar in the admin')) . '</a>, <a href="' . esc_url($base . '&tab=topfront') . '">' . esc_html(self::t('Top bar on your website')) . '</a></p></div></div>';
       $h .= '<div class="amx-row"><label>' . esc_html(self::t('Preview')) . '</label><div><div class="amx-tbp' . ($s['bar_on'] ? ' on' : '') . '" id="amx-tbp">';
-      $tb = [['site-name', 'dashicons-admin-home', get_bloginfo('name')], ['updates', 'dashicons-update', '3'], ['comments', 'dashicons-admin-comments', '2'], ['new-content', 'dashicons-plus', __('New')], ['view', 'dashicons-visibility', __('View Site')]];
+      $tb = [['site-name', 'dashicons-admin-home', get_bloginfo('name')], ['updates', 'dashicons-update', '3'], ['comments', 'dashicons-admin-comments', '2'], ['new-content', 'dashicons-plus', self::t('New')], ['view', 'dashicons-visibility', self::t('View Site')]];
       foreach ($tb as $t) {
         $v = self::pick_bar($t[0], false, $s);
         $lu = ($v !== '' && isset($s['svg'][$v])) ? self::svg($s['svg'][$v], $s['stroke']) : (($v !== '' && self::att_url($v)) ? self::mask_html(self::att_url($v)) : '');
         $h .= '<span>' . ($lu !== '' ? '<b class="ic lu">' . $lu . '</b>' : '') . '<b class="ic ow' . ($lu !== '' ? ' has' : '') . '"><span class="dashicons ' . $t[1] . '"></span></b>' . esc_html($t[2]) . '</span>';
       }
-      $h .= '<span class="r">' . esc_html(sprintf(__('Howdy, %s'), ($u && $u->display_name) ? $u->display_name : 'Admin')) . '</span></div></div></div>';
+      $h .= '<span class="r">' . esc_html(sprintf(self::t('Howdy, %s'), ($u && $u->display_name) ? $u->display_name : 'Admin')) . '</span></div></div></div>';
       $h .= self::submit() . '</form>';
       $h .= '<script>(function(){var tb=document.getElementById("amx-tbp"),bo=document.querySelector("input[name=bar_on]");if(!tb||!bo)return;function run(){tb.classList.toggle("on",bo.checked);}bo.addEventListener("change",run);run();})();</script>';
       return $h;
     }
-    $off = get_option('mk_ame_no_icons', []);
-    $h = self::css() . self::head('Left menu icons', 'Clean line icons from Lucide for the left menu. WordPress items get a suggested icon. Plugins keep their own icon until you pick another one.');
-    $h .= self::form_open('icons') . '<div class="amx-icol"><div>';
-    $h .= '<div class="amx-row"><label>' . esc_html(self::t('Lucide icons')) . '</label><div>' . $sw('on', $s['on'], 'Use Lucide icons in the left menu') . '</div></div>';
-    $h .= '<div class="amx-row"><label>' . esc_html(self::t('No icons')) . '</label><div>' . $sw('no_icons', !empty($off['off']), "Don't show any icons at all") . '<div class="amx-hint">' . esc_html(self::t('Hides the icons next to the menu items. In the collapsed menu and on small screens they stay, otherwise you could not tell the items apart.')) . '</div></div></div>';
-    $h .= '<div class="amx-row"><label>' . esc_html(self::t('Per item')) . '</label><div><p style="margin:6px 0 0">' . esc_html(self::t('Pick another icon for an item in the left menu items: click the icon in front of the name.')) . ' <a href="' . esc_url($base . '&tab=left') . '">' . esc_html(self::t('Left menu items')) . '</a></p></div></div>';
-    $h .= self::submit() . '</div><div><div class="amx-cap">' . esc_html(self::t('Preview')) . '</div><div class="amx-ipv' . ($s['on'] ? ' on' : '') . (!empty($off['off']) ? ' noic' : '') . '" id="amx-ipv">';
-    $first = true;
-    foreach (self::menu_items() as $it) {
-      $n = self::pick($it[0], $s);
-      $lu = ($n !== '' && (isset($s['svg'][$n]) || self::att_url($n))) ? self::icon_html($it[0], $it[2], $s, $s['stroke']) : '';
-      $h .= '<div' . ($first ? ' class="cur"' : '') . '>' . ($lu !== '' ? '<span class="ic lu">' . $lu . '</span>' : '') . '<span class="ic ow' . ($lu !== '' ? ' has' : '') . '">' . self::own_icon($it[2]) . '</span>' . esc_html($it[1]) . '</div>';
-      $first = false;
-    }
-    $h .= '</div></div></div></form>';
-    $h .= '<script>(function(){var pv=document.getElementById("amx-ipv"),on=document.querySelector("input[name=on]"),ni=document.querySelector("input[name=no_icons]");if(!pv||!on||!ni)return;function run(){pv.classList.toggle("on",on.checked);pv.classList.toggle("noic",ni.checked);}on.addEventListener("change",run);ni.addEventListener("change",run);run();})();</script>';
-    return $h;
+    return '';
   }
 
 
@@ -515,9 +521,9 @@ JS;
     $ic = self::icons();
     foreach (self::menu_items() as $it) {
       if ($n++ >= 9) { break; }
-      $icon = $ic['on'] ? self::icon_html($it[0], $it[2], $ic) : self::own_icon($it[2]);
+      $icon = self::icon_html($it[0], $it[2], $ic);
       $h .= '<div class="it' . ($first ? ' cur' : '') . '"><span class="ic">' . $icon . '</span>' . esc_html($it[1]) . '</div>';
-      if ($first) { $h .= '<div class="sub"><div class="c">' . esc_html(__('Home')) . '</div><div>' . esc_html(__('Updates')) . '</div></div>'; }
+      if ($first) { $h .= '<div class="sub"><div class="c">' . esc_html(self::t('Home')) . '</div><div>' . esc_html(self::t('Updates')) . '</div></div>'; }
       $first = false;
     }
     $h .= '</div><div class="amx-hint" id="amx-spw"></div></div></div></form>';

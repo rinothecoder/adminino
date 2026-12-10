@@ -127,7 +127,7 @@ final class MK_GitHub_Updater {
   }
 
   public function force_check() {
-    if (!current_user_can('update_plugins')) { wp_die('Access denied.'); }
+    if (!current_user_can('update_plugins')) { wp_die(esc_html('Access denied.')); }
     check_admin_referer('mk_gh_check');
     delete_transient($this->key());
     delete_site_transient('update_plugins');

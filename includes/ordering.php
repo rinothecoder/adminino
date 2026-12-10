@@ -63,7 +63,7 @@ final class MK_AME_Order {
       // Admin list screens: show the custom order unless the list is sorted by a column.
       if (!$q->is_main_query() || !function_exists('get_current_screen')) { return; }
       $sc = get_current_screen();
-      if (!$sc || $sc->base !== 'edit' || !self::enabled($sc->post_type) || !empty($_GET['orderby'])) { return; }
+      if (!$sc || $sc->base !== 'edit' || !self::enabled($sc->post_type) || !empty($_GET['orderby'])) { return; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
       $q->set('orderby', self::orderby($sc->post_type));
       $q->set('order', 'ASC');
       return;
@@ -83,10 +83,10 @@ final class MK_AME_Order {
 
   // ---------- Admin list screen ----------
   public static function list_screen() {
-    $type = isset($_GET['post_type']) ? sanitize_key($_GET['post_type']) : 'post';
+    $type = isset($_GET['post_type']) ? sanitize_key($_GET['post_type']) : 'post'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     if (!self::enabled($type)) { return; }
     // Dragging only makes sense in the custom order, not while sorted by a column or searching.
-    if (!empty($_GET['orderby']) || (isset($_GET['s']) && $_GET['s'] !== '')) { return; }
+    if (!empty($_GET['orderby']) || (isset($_GET['s']) && $_GET['s'] !== '')) { return; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which screen or view to show, changes nothing.
     $pto = get_post_type_object($type);
     if (!$pto || !current_user_can($pto->cap->edit_others_posts)) { return; }
     add_filter('manage_' . $type . '_posts_columns', [__CLASS__, 'column']);
@@ -108,8 +108,8 @@ final class MK_AME_Order {
   }
   private static function footer($type) {
     $data = ['nonce' => wp_create_nonce('mk_ame_order'), 'type' => $type, 'error' => self::t('The new order could not be saved. Reload the page and try again.')];
-    echo '<style>#the-list .column-mk_ame_order,.wp-list-table .column-mk_ame_order{width:14px;padding-left:0!important;padding-right:0!important;text-align:center}.mk-ord-handle{display:inline-block;vertical-align:middle;width:8px;height:15px;cursor:grab;--mk-dc:#8c8f94;background:radial-gradient(circle,var(--mk-dc) 1.3px,transparent 1.6px) 0 0/4px 5px}.mk-ord-handle:hover{--mk-dc:var(--wp-admin-theme-color,#2271b1)}#the-list tr.mk-ord-ph td{height:40px;background:#f6f7f7;box-shadow:inset 0 0 0 1px var(--wp-admin-theme-color,#2271b1)}#the-list.mk-ord-saving{opacity:.6;pointer-events:none}tr.ui-sortable-helper{background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12)}</style>';
-    echo '<script>jQuery(function($){var D=' . wp_json_encode($data) . ',l=$("#the-list");if(!l.length||!l.children("tr[id^=post-]").length){return;}l.sortable({items:"> tr[id^=post-]",handle:".mk-ord-handle",axis:"y",placeholder:"mk-ord-ph",helper:function(e,tr){var o=tr.children(),h=tr.clone();h.children().each(function(i){$(this).width(o.eq(i).outerWidth());});return h;},start:function(e,ui){ui.placeholder.html("<td colspan=\\""+ui.item.children().length+"\\"></td>");},update:function(){var ids=l.children("tr[id^=post-]").map(function(){return this.id.replace("post-","");}).get();l.addClass("mk-ord-saving");$.post(ajaxurl,{action:"mk_ame_order",nonce:D.nonce,post_type:D.type,ids:ids}).done(function(r){if(!r||!r.success){l.before($("<div class=\\"notice notice-error\\"><p></p></div>").find("p").text(D.error).end());}}).fail(function(){l.before($("<div class=\\"notice notice-error\\"><p></p></div>").find("p").text(D.error).end());}).always(function(){l.removeClass("mk-ord-saving");});}});});</script>';
+    MK_Admin_Menu::print_css('mk-ame-order', '#the-list .column-mk_ame_order,.wp-list-table .column-mk_ame_order{width:14px;padding-left:0!important;padding-right:0!important;text-align:center}.mk-ord-handle{display:inline-block;vertical-align:middle;width:8px;height:15px;cursor:grab;--mk-dc:#8c8f94;background:radial-gradient(circle,var(--mk-dc) 1.3px,transparent 1.6px) 0 0/4px 5px}.mk-ord-handle:hover{--mk-dc:var(--wp-admin-theme-color,#2271b1)}#the-list tr.mk-ord-ph td{height:40px;background:#f6f7f7;box-shadow:inset 0 0 0 1px var(--wp-admin-theme-color,#2271b1)}#the-list.mk-ord-saving{opacity:.6;pointer-events:none}tr.ui-sortable-helper{background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12)}');
+    wp_print_inline_script_tag('jQuery(function($){var D=' . wp_json_encode($data) . ',l=$("#the-list");if(!l.length||!l.children("tr[id^=post-]").length){return;}l.sortable({items:"> tr[id^=post-]",handle:".mk-ord-handle",axis:"y",placeholder:"mk-ord-ph",helper:function(e,tr){var o=tr.children(),h=tr.clone();h.children().each(function(i){$(this).width(o.eq(i).outerWidth());});return h;},start:function(e,ui){ui.placeholder.html("<td colspan=\\""+ui.item.children().length+"\\"></td>");},update:function(){var ids=l.children("tr[id^=post-]").map(function(){return this.id.replace("post-","");}).get();l.addClass("mk-ord-saving");$.post(ajaxurl,{action:"mk_ame_order",nonce:D.nonce,post_type:D.type,ids:ids}).done(function(r){if(!r||!r.success){l.before($("<div class=\\"notice notice-error\\"><p></p></div>").find("p").text(D.error).end());}}).fail(function(){l.before($("<div class=\\"notice notice-error\\"><p></p></div>").find("p").text(D.error).end());}).always(function(){l.removeClass("mk-ord-saving");});}});});');
   }
 
   // Saves the order of the rows on the current list page. The rows swap their existing positions, so it
@@ -123,16 +123,22 @@ final class MK_AME_Order {
     $ids = array_values(array_filter(array_unique(array_map('absint', isset($_POST['ids']) ? (array) $_POST['ids'] : []))));
     if (!$ids) { wp_send_json_error('empty', 400); }
     global $wpdb;
-    $st = "post_status NOT IN ('trash','auto-draft','inherit')";
-    $total = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND $st", $type));
-    $distinct = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(DISTINCT menu_order) FROM {$wpdb->posts} WHERE post_type = %s AND $st", $type));
+    // Post ordering writes menu_order for many rows at once. Core has no bulk API for this, and the
+    // values must be read fresh (not from a cache) so two editors never get the same slot.
+    // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+    $total = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ('trash','auto-draft','inherit')", $type));
+    $distinct = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(DISTINCT menu_order) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ('trash','auto-draft','inherit')", $type));
     if ($distinct < $total) {
-      $sec = is_post_type_hierarchical($type) ? 'post_title ASC' : 'post_date DESC';
-      $all = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND $st ORDER BY menu_order ASC, $sec, ID ASC", $type));
+      if (is_post_type_hierarchical($type)) {
+        $all = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ('trash','auto-draft','inherit') ORDER BY menu_order ASC, post_title ASC, ID ASC", $type));
+      } else {
+        $all = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ('trash','auto-draft','inherit') ORDER BY menu_order ASC, post_date DESC, ID ASC", $type));
+      }
       foreach ($all as $i => $pid) { $wpdb->update($wpdb->posts, ['menu_order' => $i], ['ID' => (int) $pid]); clean_post_cache((int) $pid); }
     }
-    $in = implode(',', array_map('intval', $ids));
-    $cur = $wpdb->get_results($wpdb->prepare("SELECT ID, menu_order FROM {$wpdb->posts} WHERE post_type = %s AND ID IN ($in)", $type), OBJECT_K);
+    $holders = implode(',', array_fill(0, count($ids), '%d'));
+    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $holders is only %d placeholders, one per ID.
+    $cur = $wpdb->get_results($wpdb->prepare("SELECT ID, menu_order FROM {$wpdb->posts} WHERE post_type = %s AND ID IN ($holders)", array_merge([$type], $ids)), OBJECT_K);
     $ids = array_values(array_filter($ids, function ($i) use ($cur) { return isset($cur[$i]); }));
     $slots = array_map(function ($i) use ($cur) { return (int) $cur[$i]->menu_order; }, $ids);
     sort($slots);
@@ -140,6 +146,7 @@ final class MK_AME_Order {
       if ((int) $cur[$pid]->menu_order !== $slots[$k]) { $wpdb->update($wpdb->posts, ['menu_order' => $slots[$k]], ['ID' => $pid]); }
       clean_post_cache($pid);
     }
+    // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
     wp_send_json_success(['saved' => count($ids)]);
   }
 

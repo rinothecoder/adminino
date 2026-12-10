@@ -87,9 +87,12 @@ final class MK_AME_Abilities {
   // A single-use read ticket lets the native admin request run with the caller's
   // existing rights. It creates no login session and is never returned to the client.
   public static function inventory_user($user_id) {
-    if (($_REQUEST['action'] ?? '') !== 'mk_ame_inventory' || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { return $user_id; }
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This request is checked with the single-use token below instead of a nonce.
+    $action = isset($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+    $method = isset($_SERVER['REQUEST_METHOD']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'])) : '';
+    if ($action !== 'mk_ame_inventory' || $method !== 'POST') { return $user_id; }
     if (self::$ticket !== null) { return self::$ticket['user_id']; }
-    $token = $_SERVER['HTTP_X_ADMININO_INVENTORY'] ?? '';
+    $token = isset($_SERVER['HTTP_X_ADMININO_INVENTORY']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_ADMININO_INVENTORY'])) : '';
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) { return $user_id; }
     $key = 'mk_ame_inventory_' . hash('sha256', $token);
     $ticket = get_transient($key);
