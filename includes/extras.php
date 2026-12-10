@@ -1,6 +1,6 @@
 <?php
 /**
- * Adminino: side panel and extra features.
+ * Admino: side panel and extra features.
  *
  * Side panel navigation, Overview, Admin footer, Dashboard clean-up, Notices bundle, Duplicate,
  * SVG uploads and settings export / import.
@@ -297,7 +297,7 @@ final class MK_AME_Extras {
       ['Top bar', [['top', 'Admin', $st['top']], ['topfront', 'Frontend', $st['topfront']]]],
       ['Look', [['colors', 'Colors', $st['colors']], ['fonts', 'Fonts', $st['fonts']], ['loginlogo', 'Login logo', $st['loginlogo']], ['footer', 'Admin footer', $st['footer']]]],
       ['Admin screens', [['dash', 'Dashboard', $st['dash']], ['notices', 'Notices', $st['notices']]]],
-      ['Content', [['order', 'Post ordering', true], ['dup', 'Duplicate', $st['dup']], ['media', 'SVG uploads', $st['media']]]],
+      ['Content', [['order', 'Post ordering', $st['order']], ['dup', 'Duplicate', $st['dup']], ['media', 'SVG uploads', $st['media']]]],
       ['Manage', [['io', 'Export / import', false]]],
     ];
     $h = '<div class="amx-shell" style="' . self::vars() . '"><nav class="amx-side">';
@@ -448,7 +448,7 @@ AMXJS;
       'fonts' => (bool) MK_AME_Look::fonts()['on'],
       'icons' => (bool) (MK_AME_Look::icons()['on'] || get_option('mk_ame_no_icons')),
       'spacing' => (bool) array_filter(MK_AME_Look::spacing()),
-      'order' => true,
+      'order' => (bool) MK_AME_Order::settings()['on'],
       'footer' => (bool) $s['footer']['on'],
       'dash' => (bool) $s['dash']['on'],
       'notices' => (bool) $s['notices']['on'],
@@ -737,7 +737,7 @@ CSS;
         ['media', 'media', 'SVG uploads', 'Allow SVG files in the media library.'],
       ]],
     ];
-    $h = self::head('Overview', 'Everything Adminino can do. Click Set up to open a feature and switch it on there. A feature that is off loads nothing.');
+    $h = self::head('Overview', 'Everything Admino can do. Click Set up to open a feature and switch it on there. A feature that is off loads nothing.');
     $h .= '<div class="amx-ov" style="' . self::vars() . '">';
     foreach ($groups as $g) {
       foreach ($g[1] as $c) {
@@ -766,9 +766,9 @@ CSS;
   private static function tab_dash() {
     $s = self::settings();
     $widgets = self::dashboard_widgets();
-    $h = self::head('Dashboard', 'Hide the dashboard widgets your clients do not need. Things are only hidden, nothing is deleted.');
+    $h = self::head('Dashboard', 'Hide the dashboard widgets you do not want to see. This applies to all users, you included. Things are only hidden, nothing is deleted.');
     $h .= self::form_open('dash');
-    $h .= '<div class="amx-sec"><div class="amx-sec-h"><div><b>' . esc_html(self::t('Turn on')) . '</b></div>' . self::toggle('dash_on', $s['dash']['on']) . '</div><div class="amx-sec-b"><div class="amx-chk">';
+    $h .= '<div class="amx-sec"><div class="amx-sec-h"><div><b>' . esc_html(self::t('Turn on')) . '</b></div>' . self::toggle('dash_on', $s['dash']['on']) . '</div><div class="amx-sec-b"><p class="amx-hint" style="margin:0 0 10px">' . esc_html(self::t('Ticked widgets are hidden for every user.')) . ' <button type="button" class="button-link" data-dash-all="1">' . esc_html(self::t('Hide all')) . '</button> &middot; <button type="button" class="button-link" data-dash-all="0">' . esc_html(self::t('Show all')) . '</button></p><div class="amx-chk">';
     foreach ($widgets as $id => $title) {
       $label = $title;
       $h .= '<label><input type="checkbox" name="hide[]" value="' . esc_attr($id) . '"' . ($s['dash']['on'] && in_array($id, $s['dash']['hide'], true) ? ' checked' : '') . ($s['dash']['on'] ? '' : ' disabled') . '> ' . esc_html($label) . '</label>';
@@ -779,6 +779,7 @@ CSS;
     $dashboard = wp_json_encode(admin_url('index.php'));
     $inventory = wp_json_encode(add_query_arg(['action' => 'mk_ame_dash_widgets', '_wpnonce' => wp_create_nonce('mk_ame_dash_widgets')], admin_url('admin-post.php')));
     $h .= '<script>(function(){var root=document.currentScript.closest(".wrap.ame"),t=root.querySelector("input[name=dash_on]");if(!t)return;var box=t.closest("form").querySelector(".amx-chk"),status=root.querySelector(".amx-dash-status"),msg=status.querySelector("span"),retry=status.querySelector("button");function boxes(){return box.querySelectorAll("input[type=checkbox]");}function sync(){boxes().forEach(function(b){b.disabled=!t.checked;b.parentNode.style.opacity=t.checked?"":".5";});}t.addEventListener("change",function(){boxes().forEach(function(b){b.checked=t.checked;});sync();});sync();function refresh(){retry.hidden=true;msg.textContent=' . wp_json_encode(self::t('Checking for new dashboard widgets…')) . ';fetch(' . $dashboard . ',{credentials:"same-origin",cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(function(html){if(!new DOMParser().parseFromString(html,"text/html").getElementById("dashboard-widgets"))throw new Error();return fetch(' . $inventory . ',{credentials:"same-origin",cache:"no-store"});}).then(function(r){if(!r.ok)throw new Error();return r.json();}).then(function(r){if(!root.isConnected)return;if(!r.success||!r.data||!r.data.widgets)throw new Error();var known={};boxes().forEach(function(b){known[b.value]=true;});Object.keys(r.data.widgets).forEach(function(id){if(known[id])return;var label=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.name="hide[]";cb.value=id;cb.checked=t.checked&&r.data.hidden.indexOf(id)!==-1;label.appendChild(cb);label.appendChild(document.createTextNode(" "+r.data.widgets[id]));box.appendChild(label);});sync();msg.textContent=' . wp_json_encode(self::t('Dashboard widgets are checked automatically when you open these settings.')) . ';}).catch(function(){if(!root.isConnected)return;msg.textContent=' . wp_json_encode(self::t('Dashboard widgets could not be checked.')) . ';retry.hidden=false;});}retry.addEventListener("click",refresh);refresh();})();</script>';
+    $h .= '<script>(function(){var root=document.currentScript.closest(".wrap.ame"),t=root.querySelector("input[name=dash_on]");if(!t)return;var box=t.closest("form").querySelector(".amx-chk");root.querySelectorAll("[data-dash-all]").forEach(function(a){a.addEventListener("click",function(){var hide=a.getAttribute("data-dash-all")==="1";if(hide&&!t.checked){t.checked=true;t.dispatchEvent(new Event("change"));return;}if(!t.checked){return;}box.querySelectorAll("input[type=checkbox]").forEach(function(b){b.checked=hide;});});});})();</script>';
     return $h;
   }
 
@@ -829,12 +830,12 @@ CSS;
 
   private static function tab_io() {
     $exp = wp_nonce_url(admin_url('admin-post.php?action=mk_ame_export'), 'mk_ame_export');
-    $h = self::head('Export / import', 'Copy the settings of Adminino to another website.');
+    $h = self::head('Export / import', 'Copy the settings of Admino to another website.');
     if (isset($_GET['imported'])) { $h .= MK_Admin_Menu::toast(sprintf(self::t('Imported %d groups of settings.'), isset($_GET['n']) ? (int) $_GET['n'] : 0)); }
     if (isset($_GET['import_error'])) { $h .= '<div class="notice notice-error inline"><p>' . esc_html(self::t('That file could not be imported.')) . '</p></div>'; }
-    $h .= '<p style="max-width:640px;margin:0">' . esc_html(self::t('Export saves everything you set up in Adminino (menus, colors, post ordering, footer, dashboard and more) in one small file. Import that file on another website that has Adminino, and it gets the same setup. Only Adminino settings are included, not your posts, pages or other plugins.')) . '</p>';
-    $h .= '<div class="amx-io"><div class="amx-io-c"><h3>' . esc_html(self::t('Export')) . '</h3><p>' . esc_html(self::t('Download your Adminino settings as a file.')) . '</p><div><a class="button button-primary" href="' . esc_url($exp) . '">' . esc_html(self::t('Export settings')) . '</a></div></div>';
-    $h .= '<div class="amx-io-c"><h3>' . esc_html(self::t('Import')) . '</h3><p>' . esc_html(self::t('Choose a settings file that you exported from Adminino. This replaces the settings on this site.')) . '</p>';
+    $h .= '<p style="max-width:640px;margin:0">' . esc_html(self::t('Export saves everything you set up in Admino (menus, colors, post ordering, footer, dashboard and more) in one small file. Import that file on another website that has Admino, and it gets the same setup. Only Admino settings are included, not your posts, pages or other plugins.')) . '</p>';
+    $h .= '<div class="amx-io"><div class="amx-io-c"><h3>' . esc_html(self::t('Export')) . '</h3><p>' . esc_html(self::t('Download your Admino settings as a file.')) . '</p><div><a class="button button-primary" href="' . esc_url($exp) . '">' . esc_html(self::t('Export settings')) . '</a></div></div>';
+    $h .= '<div class="amx-io-c"><h3>' . esc_html(self::t('Import')) . '</h3><p>' . esc_html(self::t('Choose a settings file that you exported from Admino. This replaces the settings on this site.')) . '</p>';
     $h .= '<form method="post" enctype="multipart/form-data" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="action" value="mk_ame_import">' . wp_nonce_field('mk_ame_import', '_wpnonce', true, false);
     $h .= '<label class="amx-drop" id="amx-drop"><input type="file" name="file" accept=".json,application/json"><span id="amx-fn">' . esc_html(self::t('Choose a file')) . '</span></label>';
     $h .= '<div><button type="submit" class="button button-primary" id="amx-imp" disabled>' . esc_html(self::t('Import settings')) . '</button></div></form></div></div>';

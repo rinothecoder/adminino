@@ -1,6 +1,6 @@
 <?php
 /**
- * Adminino: Get started, About and Release notes.
+ * Admino: Get started, About and Release notes.
  * The same page structure as the other Rino plugins (eyebrow, title, card).
  */
 
@@ -51,7 +51,7 @@ final class MK_AME_Help {
       foreach ($s[2] as $l) { $links .= '<a href="' . esc_url(self::link($l[0])) . '">' . esc_html(self::t($l[1])) . ' &rarr;</a>'; }
       $h .= '<li><h3>' . esc_html(self::t($s[0])) . '</h3><p>' . esc_html(self::t($s[1])) . '</p>' . $links . '</li>';
     }
-    $h .= '</ol><p class="amh-note">' . esc_html(self::t('Everything in Adminino is off until you switch it on, and a feature that is off loads nothing. Hidden menu items can still be opened through their URL, so hiding is not a security measure.')) . '</p></div>';
+    $h .= '</ol><p class="amh-note">' . esc_html(self::t('Everything in Admino is off until you switch it on, and a feature that is off loads nothing. Hidden menu items can still be opened through their URL, so hiding is not a security measure.')) . '</p></div>';
     return $h;
   }
 
@@ -61,10 +61,10 @@ final class MK_AME_Help {
       'I always used other plugins to clean that up. A combination of plugins, really. But none of them had exactly the options I wanted, so in the end I built my own.',
       'I wanted it to be easy, for me and for anyone using it. Every option shows you a preview of what it does, so you see the result before you switch it on. On a new site I don\'t have to think, I just look and click.',
       'And because I set up a lot of sites, there is an export. Set it up once, import it on the next website, and you are done.',
-      'Let me be honest about what Adminino is not. It is not a security plugin. Hiding a menu item does not block the page behind it. Use roles and capabilities for that.',
-      'I hope Adminino makes the admin of your clients feel a little calmer. That is really all it is supposed to do.',
+      'Let me be honest about what Admino is not. It is not a security plugin. Hiding a menu item does not block the page behind it. Use roles and capabilities for that.',
+      'I hope Admino makes the admin of your clients feel a little calmer. That is really all it is supposed to do.',
     ];
-    $h = self::css() . '<div class="amh-card">' . self::intro('About', 'The story behind Adminino') . '<img src="' . esc_url(self::img('rino-profile.jpg')) . '" alt="Rino de Boer" class="amh-photo" width="80" height="80">';
+    $h = self::css() . '<div class="amh-card">' . self::intro('About', 'The story behind Admino') . '<img src="' . esc_url(self::img('rino-profile.jpg')) . '" alt="Rino de Boer" class="amh-photo" width="80" height="80">';
     foreach ($p as $x) { $h .= '<p>' . esc_html(self::t($x)) . '</p>'; }
     $h .= '<img src="' . esc_url(self::img('rino-signature.svg')) . '" alt="Rino" class="amh-sign" width="60" height="32" aria-hidden="true"></div>';
     return $h;
@@ -72,7 +72,7 @@ final class MK_AME_Help {
 
   private static function notes() {
     $rel = [
-      ['1.3.2', 'October 2026', ['A warning when the Admin Menu Organizer of ASE overrides the menu order.', 'Notices from other plugins now show below the Adminino header.', 'New Get started, About and Release notes pages.']],
+      ['1.3.2', 'October 2026', ['A warning when the Admin Menu Organizer of ASE overrides the menu order.', 'Notices from other plugins now show below the Admino header.', 'New Get started, About and Release notes pages.']],
       ['1.3.1', 'October 2026', ['The top bar lists save again.', 'Top bar per role: customize it for a role, or go back to the default bar.', 'Your own top bar links show for every logged-in user. Hide them per role with the eye.']],
       ['1.3.0', 'October 2026', ['The side panel is grouped by place: Left menu, Top bar and Look.', 'Separate top bar lists for the admin and the frontend.', 'Lucide icons for the left menu and the top bar, with a picker per item and your own SVG.', 'Spacing for the left menu, and double separators.', 'Your own admin font, loaded from your own website.', 'A floating save message instead of the notice bar.']],
       ['1.2.2', 'October 2026', ['Updates from GitHub work without a token.']],
@@ -81,7 +81,7 @@ final class MK_AME_Help {
       ['1.1.0', 'September 2026', ['Colors, logos and top bar fixes.']],
       ['1.0.0', 'September 2026', ['First version.']],
     ];
-    $h = self::css() . '<div class="amh-card">' . self::intro('Release notes', 'What is new in Adminino');
+    $h = self::css() . '<div class="amh-card">' . self::intro('Release notes', 'What is new in Admino');
     foreach ($rel as $r) {
       $h .= '<div class="amh-rel"><div class="amh-rel-h"><span class="amh-ver">v' . esc_html($r[0]) . '</span><span class="amh-date">' . esc_html(self::t($r[1])) . '</span></div><ul class="amh-list">';
       foreach ($r[2] as $li) { $h .= '<li>' . esc_html(self::t($li)) . '</li>'; }

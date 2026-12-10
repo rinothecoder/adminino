@@ -1,6 +1,6 @@
 <?php
 /**
- * Adminino: Colors and Logos tabs.
+ * Admino: Colors and Logos tabs.
  *
  * Colors: one main color becomes a full admin color scheme. The scheme is generated from the
  * core "Modern" scheme (dark menu) by moving every shade of its highlight color to the new main color,
@@ -45,7 +45,8 @@ final class MK_AME_Design {
     $c = get_option(self::COLORS, []);
     $c = is_array($c) ? $c : [];
     $main = isset($c['main']) ? sanitize_hex_color($c['main']) : '';
-    return ['on' => !empty($c['on']) ? 1 : 0, 'main' => $main ? $main : self::DEF_MAIN];
+    // on = a color is set and applies. all = it is forced on every user (default); otherwise it is only the saving admin's scheme and an option for others.
+    return ['on' => !empty($c['on']) ? 1 : 0, 'all' => isset($c['all']) ? (!empty($c['all']) ? 1 : 0) : 1, 'main' => $main ? $main : self::DEF_MAIN];
   }
   public static function logos() {
     $l = get_option(self::LOGOS, []);
@@ -170,7 +171,7 @@ final class MK_AME_Design {
     // The block editor and the newer screens only know the core scheme names. For any other scheme they fall back
     // to the default blue and write it as inline styles on their root elements ([data-wpds-root-provider]).
     // !important is the only thing that beats those inline values.
-    $css .= "\n/* Adminino: theme color and WordPress design tokens */\nbody.admin-color-" . self::SCHEME . ',[data-wpds-root-provider],[data-wpds-corner-radius]{' . implode(' !important;', $vars) . " !important}\n";
+    $css .= "\n/* Admino: theme color and WordPress design tokens */\nbody.admin-color-" . self::SCHEME . ',[data-wpds-root-provider],[data-wpds-corner-radius]{' . implode(' !important;', $vars) . " !important}\n";
     return $css;
   }
   // WordPress 7 design tokens (--wpds-*): the newer admin screens (such as Settings > Connectors) use these
@@ -246,6 +247,7 @@ final class MK_AME_Design {
     if (is_admin() || !is_admin_bar_showing()) { return; }
     $c = self::colors();
     if (!$c['on']) { return; }
+    if (!$c['all'] && get_user_option('admin_color') !== self::SCHEME) { return; }
     $url = self::scheme_url($c['main']);
     if ($url === '') { return; }
     wp_enqueue_style('mk-ame-bar', substr($url, 0, -4) . '-bar.css', ['admin-bar'], null);
@@ -266,16 +268,18 @@ final class MK_AME_Design {
     global $_wp_admin_css_colors;
     $icons = isset($_wp_admin_css_colors['modern']) ? $_wp_admin_css_colors['modern']->icon_colors : ['base' => '#f3f1f1', 'focus' => '#fff', 'current' => '#fff'];
     $p = self::palette($c['main']);
-    wp_admin_css_color(self::SCHEME, 'Adminino', $url, ['#1e1e1e', '#3c3c3c', $p['main'], $p['light']], $icons);
-    remove_action('admin_color_scheme_picker', 'admin_color_scheme_picker');
-    add_action('admin_color_scheme_picker', [__CLASS__, 'picker_note']);
+    wp_admin_css_color(self::SCHEME, 'Admino', $url, ['#1e1e1e', '#3c3c3c', $p['main'], $p['light']], $icons);
+    if ($c['all']) {
+      remove_action('admin_color_scheme_picker', 'admin_color_scheme_picker');
+      add_action('admin_color_scheme_picker', [__CLASS__, 'picker_note']);
+    }
   }
   public static function force_scheme($v) {
     $c = self::colors();
-    return $c['on'] ? self::SCHEME : $v;
+    return ($c['on'] && $c['all']) ? self::SCHEME : $v;
   }
   public static function picker_note() {
-    echo '<p class="description">' . esc_html(self::t('Set by Adminino for all users.')) . '</p>';
+    echo '<p class="description">' . esc_html(self::t('Set by Admino for all users.')) . '</p>';
   }
 
   // ---------- Logos ----------
@@ -373,8 +377,10 @@ final class MK_AME_Design {
   public static function save_colors() {
     self::guard('mk_ame_save_colors');
     $main = isset($_POST['main']) ? sanitize_hex_color(wp_unslash($_POST['main'])) : '';
-    $c = ['on' => !empty($_POST['on']) ? 1 : 0, 'main' => $main ? strtolower($main) : self::DEF_MAIN];
+    // Saving a color always switches it on. Unticked: only your own admin uses it, and others can pick it on their profile.
+    $c = ['on' => 1, 'all' => !empty($_POST['all']) ? 1 : 0, 'main' => $main ? strtolower($main) : self::DEF_MAIN];
     update_option(self::COLORS, $c);
+    if (!$c['all']) { update_user_meta(get_current_user_id(), 'admin_color', self::SCHEME); }
     if ($c['on']) { self::scheme_url($c['main']); } else { self::cleanup(); }
     self::back('colors', 'saved');
   }
@@ -483,9 +489,9 @@ final class MK_AME_Design {
   private static function tab_colors() {
     $c = self::colors();
     $l = self::logos();
-    $h = '<h2 class="amx-t">' . esc_html(self::t('Colors')) . '</h2><p class="amd-intro">' . esc_html(self::t('Pick one main color. Adminino works out all the other shades (buttons, links, hover and focus states) and uses the scheme for every user. The left menu and the top bar stay dark.')) . '</p>';
-    $h .= '<div class="amd-cols"><div>' . self::form_start('mk_ame_save_colors') . '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html(self::t('Custom colors')) . '</th><td><label><input type="checkbox" name="on" value="1"' . checked($c['on'], 1, false) . '> ' . esc_html(self::t('Use this color scheme for all users')) . '</label><p class="description">' . esc_html(self::t('While this is on, users cannot pick their own color scheme on their profile page.')) . '</p></td></tr>';
-    $h .= '<tr><th scope="row"><label for="amd-main">' . esc_html(self::t('Main color')) . '</label></th><td><input type="text" id="amd-main" name="main" class="amd-color" value="' . esc_attr($c['main']) . '" data-default-color="' . esc_attr(self::DEF_MAIN) . '"><p class="description">' . esc_html(self::t('The login page uses the main color too, for the login button, links and input focus.')) . '</p></td></tr></table>';
+    $h = '<h2 class="amx-t">' . esc_html(self::t('Colors')) . '</h2><p class="amd-intro">' . esc_html(self::t('Pick one main color. Admino works out all the other shades (buttons, links, hover and focus states) and uses the scheme for every user. The left menu and the top bar stay dark.')) . '</p>';
+    $h .= '<div class="amd-cols"><div>' . self::form_start('mk_ame_save_colors') . '<table class="form-table" role="presentation">';
+    $h .= '<tr><th scope="row"><label for="amd-main">' . esc_html(self::t('Main color')) . '</label></th><td><input type="text" id="amd-main" name="main" class="amd-color" value="' . esc_attr($c['main']) . '" data-default-color="' . esc_attr(self::DEF_MAIN) . '"><p class="description">' . esc_html(self::t('The login page uses the main color too, for the login button, links and input focus.')) . '</p></td></tr><tr><th scope="row"></th><td><label><input type="checkbox" name="all" value="1"' . checked($c['all'], 1, false) . '> ' . esc_html(self::t('Use this color for all users')) . '</label><p class="description">' . esc_html(self::t('On: everyone gets this color and cannot pick their own on their profile. Off: only you get it, and other users can choose "Admino" on their profile.')) . '</p></td></tr></table>';
     $menu = self::src($l['menu_id']) ? self::logo_slot('menu', self::src($l['menu_id']), $l['menu_w'], $l['menu_align'], $l['menu_pad'], $l['menu_r']) : '';
     $login = self::src($l['login_id']) ? self::logo_slot('login', self::src($l['login_id']), $l['login_w'], $l['login_align'], $l['login_pad'], $l['login_r']) : '';
     $h .= self::submit_p() . '</form>' . self::reset_form('mk_ame_reset_colors') . '</div><div><div class="amd-cap">' . esc_html(self::t('Preview')) . '</div><div class="amd-prev" style="' . esc_attr(self::vars($c['main'])) . '"><div class="amd-prev-col">' . self::mock_admin($menu) . '</div></div></div></div>';

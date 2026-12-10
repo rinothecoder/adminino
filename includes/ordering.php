@@ -1,6 +1,6 @@
 <?php
 /**
- * Adminino: Post ordering tab.
+ * Admino: Post ordering tab.
  *
  * Drag and drop rows on the admin list screens (posts, pages, custom post types) to set their order.
  * The order is stored in WordPress's own menu_order field and, unless "Don't apply on the website" is ticked,
@@ -29,6 +29,8 @@ final class MK_AME_Order {
     $o = get_option(self::OPT, []);
     $o = is_array($o) ? $o : [];
     return [
+      // Off until switched on. Sites that saved settings before this switch existed keep it on.
+      'on' => isset($o['on']) ? (!empty($o['on']) ? 1 : 0) : ($o ? 1 : 0),
       'all' => isset($o['all']) ? (!empty($o['all']) ? 1 : 0) : 1,
       'types' => (isset($o['types']) && is_array($o['types'])) ? array_values(array_map('sanitize_key', $o['types'])) : [],
       'admin_only' => !empty($o['admin_only']) ? 1 : 0,
@@ -48,6 +50,7 @@ final class MK_AME_Order {
     $types = self::types();
     if (!isset($types[$type])) { return false; }
     $s = self::settings();
+    if (!$s['on']) { return false; }
     return $s['all'] ? true : in_array($type, $s['types'], true);
   }
   private static function orderby($type) {
@@ -146,6 +149,7 @@ final class MK_AME_Order {
     check_admin_referer('mk_ame_save_order');
     $types = isset($_POST['types']) ? array_map('sanitize_key', (array) wp_unslash($_POST['types'])) : [];
     update_option(self::OPT, [
+      'on' => !empty($_POST['on']) ? 1 : 0,
       'all' => !empty($_POST['all']) ? 1 : 0,
       'types' => array_values(array_intersect($types, array_keys(self::types()))),
       'admin_only' => !empty($_POST['admin_only']) ? 1 : 0,
@@ -168,7 +172,7 @@ final class MK_AME_Order {
     $h .= '<h2 class="amx-t">' . esc_html(self::t('Post ordering')) . '</h2><p class="amd-intro" style="max-width:760px">' . esc_html(self::t('Put posts, pages and custom post types in your own order by dragging them on their lists in the admin.')) . '</p>';
     $h .= '<div class="amx-cmp" style="max-width:760px;margin:6px 0 18px;' . MK_AME_Extras::vars() . '"><div><div class="amx-cap">' . esc_html(self::t('Without post ordering')) . '</div><div class="amx-th">' . MK_AME_Extras::thumb('order_before') . '</div></div><div><div class="amx-cap">' . esc_html(self::t('With post ordering')) . '</div><div class="amx-th">' . MK_AME_Extras::thumb('order') . '</div></div></div>';
     $h .= '<form method="post" action="' . esc_url($post) . '"><input type="hidden" name="action" value="mk_ame_save_order">' . wp_nonce_field('mk_ame_save_order', '_wpnonce', true, false);
-    $h .= '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html(self::t('Post types')) . '</th><td><label><input type="checkbox" name="all" value="1" id="amo-all"' . checked($s['all'], 1, false) . '> ' . esc_html(self::t('All post types')) . '</label><p class="description">' . esc_html(self::t('Pages, posts and every custom post type, including ones added later. Untick to choose specific post types.')) . '</p>';
+    $h .= '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html(self::t('Post ordering')) . '</th><td><label><input type="checkbox" name="on" value="1"' . checked($s['on'], 1, false) . '> ' . esc_html(self::t('Turn on')) . '</label><p class="description">' . esc_html(self::t('While this is off, nothing changes in your lists or on your website.')) . '</p></td></tr><tr><th scope="row">' . esc_html(self::t('Post types')) . '</th><td><label><input type="checkbox" name="all" value="1" id="amo-all"' . checked($s['all'], 1, false) . '> ' . esc_html(self::t('All post types')) . '</label><p class="description">' . esc_html(self::t('Pages, posts and every custom post type, including ones added later. Untick to choose specific post types.')) . '</p>';
     $h .= '<div class="amo-types" id="amo-types"' . ($s['all'] ? ' style="display:none"' : '') . '>';
     foreach (self::types() as $name => $pt) {
       $h .= '<label><input type="checkbox" name="types[]" value="' . esc_attr($name) . '"' . checked(in_array($name, $s['types'], true), true, false) . '> ' . esc_html($pt->labels->name) . ' <code>' . esc_html($name) . '</code></label>';

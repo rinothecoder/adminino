@@ -1,8 +1,8 @@
-# Adminino
+# Admino
 
 Controls the WordPress admin: the order, names and visibility of the left menu and the admin bar, a custom color scheme, and your logos in the menu and on the login page.
 
-Settings live under **Adminino** in the left menu, in a side panel with four groups. **Visual**: Colors, Logos, Admin footer. **Navigation**: Left Menu Editor, Top Menu Editor. **Admin screens**: Dashboard, Notices. **Content**: Post ordering, Duplicate, SVG uploads. Export / import sits at the bottom, and the pages switch without reloading.
+Settings live under **Admino** in the left menu, in a side panel with four groups. **Visual**: Colors, Logos, Admin footer. **Navigation**: Left Menu Editor, Top Menu Editor. **Admin screens**: Dashboard, Notices. **Content**: Post ordering, Duplicate, SVG uploads. Export / import sits at the bottom, and the pages switch without reloading.
 
 The Left Menu Editor can be set per role and per user. A user's own menu goes before the menu of their role, and the role menu goes before the default. Menu items are only hidden, not blocked.
 
@@ -27,7 +27,7 @@ Both admin bar editors can be set per role. Role previews build the native WordP
 
 ## AI / MCP abilities
 
-Adminino registers three optional WordPress abilities when the Abilities API is available (WordPress 6.9+). An existing MCP adapter, such as Novamira, can expose them; Adminino adds no separate MCP server. Every ability requires `manage_options`.
+Admino registers three optional WordPress abilities when the Abilities API is available (WordPress 6.9+). An existing MCP adapter, such as Novamira, can expose them; Admino adds no separate MCP server. Every ability requires `manage_options`.
 
 - `adminino/get-settings`: read effective settings, inheritance and a revision.
 - `adminino/list-items`: discover native item IDs and parents for the selected scope.
@@ -52,7 +52,7 @@ add_filter('mk_ame_locale', fn() => 'en_US');
 This repo is public, so updates need no setup. Sites check the latest GitHub release through the built-in updater in `includes/updater.php`.
 
 No GitHub token or wp-config.php change is needed. Existing `MK_GITHUB_TOKEN`
-settings are ignored by Adminino's public updater. Requests send no site cookies
+settings are ignored by Admino's public updater. Requests send no site cookies
 or credentials. Drafts and prereleases are ignored, and downloads are pinned to
 the commit behind the published release.
 

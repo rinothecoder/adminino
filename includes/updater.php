@@ -27,7 +27,7 @@ final class MK_GitHub_Updater {
     $data = get_file_data($this->file, ['Version' => 'Version']);
     return wp_safe_remote_get('https://api.github.com/repos/' . $this->repo . $path, [
       'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 262144,
-      'user-agent' => 'Adminino Updater/' . $data['Version'],
+      'user-agent' => 'Admino Updater/' . $data['Version'],
       'headers' => ['Accept' => 'application/vnd.github+json'], 'cookies' => [],
     ]);
   }
@@ -103,16 +103,16 @@ final class MK_GitHub_Updater {
     $offered = $updates->response[$this->basename] ?? null;
     $header = $wp_filesystem->get_contents(trailingslashit($source) . 'admin-menu-manager.php');
     if (!$offered || !is_string($header)
-      || !preg_match('/^\s*\* Plugin Name:\s*Adminino\s*$/m', $header)
+      || !preg_match('/^\s*\* Plugin Name:\s*(Admino|Adminino)\s*$/m', $header)
       || !preg_match('/^\s*\* Version:\s*(\d+\.\d+\.\d+)\s*$/m', $header, $version)
       || $version[1] !== ($offered->new_version ?? '')) {
-      return new WP_Error('mk_gh_version', 'The downloaded Adminino plugin does not match the published release.');
+      return new WP_Error('mk_gh_version', 'The downloaded Admino plugin does not match the published release.');
     }
     $required_files = ['includes/design.php', 'includes/look.php', 'includes/extras.php', 'includes/ordering.php', 'includes/help.php', 'includes/updater.php', 'languages/nl.php', 'assets/lucide.json', 'assets/adminino-icon.svg', 'assets/adminino-sidebar.svg'];
     if (version_compare($version[1], '1.3.5', '>=')) { $required_files[] = 'includes/abilities.php'; }
     foreach ($required_files as $required) {
       if (!$wp_filesystem->is_file(trailingslashit($source) . $required)) {
-        return new WP_Error('mk_gh_incomplete', 'The published Adminino release is missing required files.');
+        return new WP_Error('mk_gh_incomplete', 'The published Admino release is missing required files.');
       }
     }
     $target = trailingslashit(dirname(untrailingslashit($source))) . dirname($this->basename) . '/';

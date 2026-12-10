@@ -1,5 +1,5 @@
 <?php
-/** Optional WordPress abilities for Adminino navigation and dashboard settings. */
+/** Optional WordPress abilities for Admino navigation and dashboard settings. */
 if (!defined('ABSPATH')) { exit; }
 
 final class MK_AME_Abilities {
@@ -25,9 +25,9 @@ final class MK_AME_Abilities {
     ];
     $schema = ['type' => 'object', 'properties' => $properties, 'required' => ['section'], 'additionalProperties' => false];
     $descriptions = [
-      'get-settings' => 'Read Adminino navigation or dashboard settings, their actual inheritance source and a revision for reviewed changes. Supports left_menu per role/user, admin_bar per role and admin/front context, and the global dashboard. Requires manage_options.',
+      'get-settings' => 'Read Admino navigation or dashboard settings, their actual inheritance source and a revision for reviewed changes. Supports left_menu per role/user, admin_bar per role and admin/front context, and the global dashboard. Requires manage_options.',
       'list-items' => 'List native menu or dashboard item IDs and parent IDs for the requested scope, with effective labels, visibility and supported changes. Use these exact IDs in update-settings; do not guess them. Frontend toolbar items are based on the homepage. Requires manage_options.',
-      'update-settings' => 'Patch only specified Adminino item hidden/title choices, preserving all other settings. Preview with dry_run=true (default), then apply with dry_run=false and the returned revision as expected_revision. Enable dashboard hiding explicitly with enabled=true. Does not change WordPress permissions, reorder items, create/delete custom links, or rename shared custom links. Requires manage_options.',
+      'update-settings' => 'Patch only specified Admino item hidden/title choices, preserving all other settings. Preview with dry_run=true (default), then apply with dry_run=false and the returned revision as expected_revision. Enable dashboard hiding explicitly with enabled=true. Does not change WordPress permissions, reorder items, create/delete custom links, or rename shared custom links. Requires manage_options.',
     ];
     foreach ($descriptions as $name => $description) {
       $input = $schema; $write = $name === 'update-settings';
@@ -45,7 +45,7 @@ final class MK_AME_Abilities {
         ];
       }
       wp_register_ability('adminino/' . $name, [
-        'label' => 'Adminino: ' . ucwords(str_replace('-', ' ', $name)),
+        'label' => 'Admino: ' . ucwords(str_replace('-', ' ', $name)),
         'description' => $description, 'category' => 'site',
         'input_schema' => $input, 'output_schema' => ['type' => 'object'],
         'execute_callback' => [__CLASS__, str_replace('-', '_', $name)],
@@ -56,7 +56,7 @@ final class MK_AME_Abilities {
   }
 
   private static function prepare($input) {
-    if (!self::allowed()) { return new WP_Error('adminino_access_denied', 'Adminino settings require manage_options.'); }
+    if (!self::allowed()) { return new WP_Error('adminino_access_denied', 'Admino settings require manage_options.'); }
     $section = $input['section'] ?? '';
     $role = $input['role'] ?? 'all'; $user_id = $input['user_id'] ?? 0; $ctx = $input['context'] ?? 'admin';
     if (!in_array($section, ['left_menu', 'admin_bar', 'dashboard'], true) || !in_array($ctx, ['admin', 'front'], true)) { return new WP_Error('adminino_scope', 'Unknown section or context.'); }
@@ -185,7 +185,7 @@ final class MK_AME_Abilities {
       if (!isset($available[$key]) || isset($seen[$key])) { return new WP_Error('adminino_item', 'Unknown or duplicate item/parent combination. Use list-items for this scope.'); }
       $item = $available[$key]; $seen[$key] = true;
       if (!array_key_exists('hidden', $change) && !array_key_exists('title', $change)) { return new WP_Error('adminino_changes', 'Each item change needs hidden or title.'); }
-      if (array_key_exists('hidden', $change) && !$item['can_hide']) { return new WP_Error('adminino_locked_item', 'This item cannot be hidden or shown through Adminino.'); }
+      if (array_key_exists('hidden', $change) && !$item['can_hide']) { return new WP_Error('adminino_locked_item', 'This item cannot be hidden or shown through Admino.'); }
       if (array_key_exists('title', $change) && !$item['can_rename']) { return new WP_Error('adminino_locked_item', 'This item cannot be renamed. Shared custom link titles must be edited in the UI.'); }
       if ($scope['section'] === 'dashboard') {
         $config['hide'] = array_values(array_diff($config['hide'], [$change['id']]));
