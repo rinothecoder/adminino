@@ -170,9 +170,21 @@ final class MK_AME_Look {
   public static function svg($inner, $stroke = 2, $color = 'currentColor') {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' . $color . '" stroke-width="' . $stroke . '" stroke-linecap="round" stroke-linejoin="round">' . $inner . '</svg>';
   }
+  // WordPress 7.2 and newer draw the menu icons as inline SVG from its icon registry, also for the Dashicons
+  // it has a new icon for. Use the same icon in the previews, so they match the menu. Older versions get ''.
+  private static function core_icon($icon) {
+    if ($icon === '' || $icon === 'none' || $icon === 'div' || strpos($icon, 'data:') === 0) { return ''; }
+    if (!class_exists('WP_Icons_Registry') || !function_exists('wp_get_icon') || !function_exists('wp_is_valid_icon_name')) { return ''; }
+    $reg = WP_Icons_Registry::get_instance();
+    $name = method_exists($reg, 'get_admin_icon_name_for_dashicon') ? $reg->get_admin_icon_name_for_dashicon($icon) : null;
+    $name = $name ? (string) $name : $icon;
+    return wp_is_valid_icon_name($name) ? (string) wp_get_icon($name) : '';
+  }
   // The item's own icon as HTML (dashicon, image or nothing).
   public static function own_icon($icon) {
     $icon = (string) $icon;
+    $core = self::core_icon($icon);
+    if ($core !== '') { return $core; }
     if (strpos($icon, 'dashicons-') === 0) { return '<span class="dashicons ' . esc_attr($icon) . '"></span>'; }
     if (strpos($icon, 'data:image/svg+xml') === 0) { return self::mask_html($icon); }
     if (strpos($icon, 'data:image/') === 0 || preg_match('#^https?://#', $icon)) { return '<img src="' . esc_attr($icon) . '" alt="">'; }
