@@ -12,6 +12,11 @@
  * Update URI: https://github.com/rinothecoder/adminino
  */
 
+/*
+ * Lets the updater in Adminino 1.3.7 and older accept this release (it looks for the old name).
+ * Plugin Name: Adminino
+ */
+
 if (!defined('ABSPATH')) { exit; }
 
 if (class_exists('MK_Admin_Menu', false)) {
